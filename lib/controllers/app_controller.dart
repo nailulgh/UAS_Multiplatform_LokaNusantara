@@ -4,7 +4,9 @@ import '../models/destination_model.dart';
 import '../models/itinerary_note_model.dart';
 import '../models/location_reference_model.dart';
 import '../services/catalog_service.dart';
+import '../services/distance_service.dart';
 import '../services/location_service.dart';
+import '../services/map_launcher_service.dart';
 import '../services/persistence_service.dart';
 
 class ActionResult {
@@ -21,6 +23,7 @@ class AppController extends ChangeNotifier {
   final CatalogService _catalogService;
   final PersistenceService _persistenceService;
   final LocationService _locationService;
+  final MapLauncherService mapLauncher;
 
   bool _isDisposed = false;
   bool _isInitialized = false;
@@ -52,9 +55,11 @@ class AppController extends ChangeNotifier {
     CatalogService? catalogService,
     PersistenceService? persistenceService,
     LocationService? locationService,
+    MapLauncherService? mapLauncherService,
   }) : _catalogService = catalogService ?? CatalogService(),
        _persistenceService = persistenceService ?? PersistenceService(),
-       _locationService = locationService ?? LocationService();
+       _locationService = locationService ?? LocationService(),
+       mapLauncher = mapLauncherService ?? MapLauncherService();
 
   bool get isInitialized => _isInitialized;
   bool get isLoadingCatalog => _isLoadingCatalog;
@@ -94,6 +99,12 @@ class AppController extends ChangeNotifier {
   ItineraryNoteModel? noteFor(String destinationId) => _notes[destinationId];
 
   bool isFavorite(String destinationId) => _favoriteIds.contains(destinationId);
+
+  double? distanceTo(DestinationModel destination) =>
+      DistanceService.distanceMeters(_locationReference, destination);
+
+  String formattedDistanceTo(DestinationModel destination) =>
+      DistanceService.formatDistance(distanceTo(destination));
 
   void _safeNotify() {
     if (!_isDisposed) {

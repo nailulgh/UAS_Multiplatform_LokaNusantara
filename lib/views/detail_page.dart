@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:intl/intl.dart';
 
 import '../controllers/app_controller.dart';
 import '../models/destination_model.dart';
 import '../models/itinerary_note_model.dart';
+import '../services/map_launcher_service.dart';
 import '../theme/app_colors.dart';
+import '../widgets/location_picker_sheet.dart';
 
 class DetailPage extends StatefulWidget {
   const DetailPage({super.key});
@@ -128,26 +129,60 @@ class _DetailPageState extends State<DetailPage> {
     );
   }
 
-  Future<void> _copyCoordinates(DestinationModel item) async {
-    try {
-      await Clipboard.setData(
-        ClipboardData(text: '${item.latitude}, ${item.longitude}'),
-      );
-      if (!mounted) return;
+  Future<void> _copyCoordinates(
+    AppController controller,
+    DestinationModel item,
+  ) async {
+    final bool ok = await controller.mapLauncher.copyCoordinates(item);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Koordinat berhasil disalin ke clipboard.'
+              : 'Gagal menyalin koordinat.',
+        ),
+        backgroundColor: ok ? AppColors.primaryTeal : AppColors.dangerRed,
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _openMapsAction(
+    AppController controller,
+    DestinationModel item, {
+    required bool directions,
+  }) async {
+    final MapLaunchResult res = directions
+        ? await controller.mapLauncher.openDirections(item)
+        : await controller.mapLauncher.openSearch(item);
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    if (res.success) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Koordinat berhasil disalin ke clipboard.'),
-          duration: Duration(seconds: 1),
+        SnackBar(
+          content: Text(
+            '${res.message} (Peta eksternal membutuhkan koneksi internet bila offline.)',
+          ),
+          duration: const Duration(seconds: 3),
           behavior: SnackBarBehavior.floating,
         ),
       );
-    } catch (_) {
-      if (!mounted) return;
+    } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Gagal menyalin koordinat.'),
+        SnackBar(
+          content: Text(res.message),
           backgroundColor: AppColors.dangerRed,
+          duration: const Duration(seconds: 4),
           behavior: SnackBarBehavior.floating,
+          action: SnackBarAction(
+            label: 'Salin Koordinat',
+            textColor: Colors.white,
+            onPressed: () => _copyCoordinates(controller, item),
+          ),
         ),
       );
     }
@@ -284,7 +319,7 @@ class _DetailPageState extends State<DetailPage> {
                         ],
                         _buildLocalFileNoteSection(controller, item, note),
                         const SizedBox(height: 24),
-                        _buildGpsMapCard(item),
+                        _buildGpsMapCard(controller, item),
                         const SizedBox(height: 110),
                       ],
                     ),
@@ -294,7 +329,7 @@ class _DetailPageState extends State<DetailPage> {
             ),
           ),
           _buildFloatingTopBar(controller, item, isFavorite),
-          _buildBottomActionBar(item),
+          _buildBottomActionBar(controller, item),
         ],
       ),
     );
@@ -868,7 +903,10 @@ class _DetailPageState extends State<DetailPage> {
     );
   }
 
-  Widget _buildGpsMapCard(DestinationModel item) {
+  Widget _buildGpsMapCard(AppController controller, DestinationModel item) {
+    final String distanceText = controller.formattedDistanceTo(item);
+    final String sourceLabel = controller.locationReference.sourceDisplayLabel;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -896,26 +934,37 @@ class _DetailPageState extends State<DetailPage> {
                 ),
               ),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Koordinat Lokasi Destinasi',
-                      style: TextStyle(
+                      'Jarak $distanceText',
+                      style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
                         color: AppColors.primaryDark,
                       ),
                     ),
                     Text(
-                      'Titik geografis tujuan pada peta',
-                      style: TextStyle(
-                        fontSize: 11,
+                      'Jarak garis lurus dari $sourceLabel',
+                      style: const TextStyle(
+                        fontSize: 11.5,
                         color: AppColors.textMuted,
                       ),
                     ),
                   ],
+                ),
+              ),
+              TextButton(
+                onPressed: () => LocationPickerSheet.show(context),
+                child: const Text(
+                  'Ubah acuan',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primaryTeal,
+                  ),
                 ),
               ),
             ],
@@ -936,7 +985,7 @@ class _DetailPageState extends State<DetailPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Latitude / Longitude:',
+                        'Koordinat destinasi:',
                         style: TextStyle(
                           fontSize: 10,
                           color: AppColors.textMuted,
@@ -961,7 +1010,7 @@ class _DetailPageState extends State<DetailPage> {
                     size: 18,
                     color: AppColors.primaryTeal,
                   ),
-                  onPressed: () => _copyCoordinates(item),
+                  onPressed: () => _copyCoordinates(controller, item),
                 ),
               ],
             ),
@@ -970,7 +1019,8 @@ class _DetailPageState extends State<DetailPage> {
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: () => _copyCoordinates(item),
+              onPressed: () =>
+                  _openMapsAction(controller, item, directions: false),
               icon: const Icon(
                 Icons.map_outlined,
                 size: 16,
@@ -986,7 +1036,7 @@ class _DetailPageState extends State<DetailPage> {
               ),
               style: OutlinedButton.styleFrom(
                 side: const BorderSide(color: AppColors.primaryTeal),
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                minimumSize: const Size(double.infinity, 48),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
@@ -998,7 +1048,10 @@ class _DetailPageState extends State<DetailPage> {
     );
   }
 
-  Widget _buildBottomActionBar(DestinationModel item) {
+  Widget _buildBottomActionBar(
+    AppController controller,
+    DestinationModel item,
+  ) {
     return Positioned(
       bottom: 0,
       left: 0,
@@ -1036,7 +1089,8 @@ class _DetailPageState extends State<DetailPage> {
               const SizedBox(width: 20),
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: () => _copyCoordinates(item),
+                  onPressed: () =>
+                      _openMapsAction(controller, item, directions: true),
                   icon: const Icon(
                     Icons.navigation_rounded,
                     color: Colors.white,
@@ -1051,7 +1105,7 @@ class _DetailPageState extends State<DetailPage> {
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primaryTeal,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    minimumSize: const Size(0, 48),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),

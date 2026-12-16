@@ -1,17 +1,17 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../controllers/app_controller.dart';
 import '../models/destination_model.dart';
+import '../services/distance_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/location_reference_header.dart';
 import 'detail_page.dart';
 
 class CategoryPage extends StatefulWidget {
   final bool isStandalone;
+  final String? initialSort;
 
-  const CategoryPage({super.key, this.isStandalone = true});
+  const CategoryPage({super.key, this.isStandalone = true, this.initialSort});
 
   static const String routeName = '/category';
 
@@ -39,6 +39,25 @@ class _CategoryPageState extends State<CategoryPage> {
     'Harga',
     'Rating ≥ 4,6',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialSort != null &&
+        _sortOptions.contains(widget.initialSort)) {
+      _activeSort = widget.initialSort!;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant CategoryPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialSort != null &&
+        widget.initialSort != oldWidget.initialSort &&
+        _sortOptions.contains(widget.initialSort)) {
+      _activeSort = widget.initialSort!;
+    }
+  }
 
   @override
   void dispose() {
@@ -80,18 +99,13 @@ class _CategoryPageState extends State<CategoryPage> {
         return cmp != 0 ? cmp : a.id.compareTo(b.id);
       });
     } else if (_activeSort == 'Terdekat') {
-      final double uLat = controller.locationReference.latitude;
-      final double uLng = controller.locationReference.longitude;
-      list.sort((a, b) {
-        final double distA =
-            math.pow(a.latitude - uLat, 2).toDouble() +
-            math.pow(a.longitude - uLng, 2).toDouble();
-        final double distB =
-            math.pow(b.latitude - uLat, 2).toDouble() +
-            math.pow(b.longitude - uLng, 2).toDouble();
-        final int cmp = distA.compareTo(distB);
-        return cmp != 0 ? cmp : a.id.compareTo(b.id);
-      });
+      list.sort(
+        (a, b) => DistanceService.compareByDistance(
+          a,
+          b,
+          controller.locationReference,
+        ),
+      );
     } else if (_activeSort == 'Harga') {
       list.sort((a, b) {
         final int cmp = a.ticketPrice.compareTo(b.ticketPrice);
@@ -574,7 +588,7 @@ class _CategoryPageState extends State<CategoryPage> {
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
-                            '${item.district}, ${item.city}',
+                            '${item.district}, ${item.city} • ${controller.formattedDistanceTo(item)}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
