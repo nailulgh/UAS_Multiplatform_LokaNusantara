@@ -4,6 +4,7 @@ import '../controllers/app_controller.dart';
 import '../models/destination_model.dart';
 import '../services/distance_service.dart';
 import '../theme/app_colors.dart';
+import '../widgets/destination_image.dart';
 import '../widgets/location_reference_header.dart';
 import 'detail_page.dart';
 
@@ -174,18 +175,23 @@ class _CategoryPageState extends State<CategoryPage> {
                 Expanded(
                   child: displayed.isEmpty
                       ? _buildEmptyState()
-                      : ListView.builder(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 8,
+                      : RefreshIndicator(
+                          color: AppColors.primaryTeal,
+                          onRefresh: controller.refreshAll,
+                          child: ListView.builder(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            itemCount: displayed.length,
+                            itemBuilder: (context, index) {
+                              return _buildDestinationCard(
+                                controller,
+                                displayed[index],
+                              );
+                            },
                           ),
-                          itemCount: displayed.length,
-                          itemBuilder: (context, index) {
-                            return _buildDestinationCard(
-                              controller,
-                              displayed[index],
-                            );
-                          },
                         ),
                 ),
               ],
@@ -447,21 +453,10 @@ class _CategoryPageState extends State<CategoryPage> {
             children: [
               Stack(
                 children: [
-                  Image.network(
-                    item.imageUrl,
+                  DestinationImage(
+                    imageUrl: item.imageUrl,
                     height: 165,
                     width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Container(
-                      height: 165,
-                      color: AppColors.primaryLight,
-                      child: const Center(
-                        child: Text(
-                          'Foto tidak tersedia',
-                          style: TextStyle(color: AppColors.primaryDark),
-                        ),
-                      ),
-                    ),
                   ),
                   Positioned(
                     top: 10,

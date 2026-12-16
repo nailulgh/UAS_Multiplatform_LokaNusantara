@@ -1,7 +1,7 @@
 name: uts_aplikasi_rekomendasi_destinasi_wisata_kuliner_lokal
 description: "LokaNusantara - Aplikasi Rekomendasi Destinasi Wisata dan Kuliner Lokal berbasis Flutter dengan Asynchronous Programming dan Data Persistence (Shared Preferences & Read/Write Files)."
 publish_to: 'none'
-version: 1.0.0+1
+version: 2.0.0+2
 
 environment:
   sdk: ^3.13.2

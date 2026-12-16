@@ -5,6 +5,7 @@ import '../models/destination_model.dart';
 import '../models/location_reference_model.dart';
 import '../services/catalog_service.dart';
 import '../theme/app_colors.dart';
+import '../widgets/destination_image.dart';
 import '../widgets/location_picker_sheet.dart';
 import 'category_page.dart';
 import 'detail_page.dart';
@@ -546,7 +547,7 @@ class _HomePageState extends State<HomePage> {
                 child: Text('Tidak ada destinasi yang cocok.'),
               )
             : SizedBox(
-                height: 274,
+                height: 296,
                 child: ListView.builder(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -581,24 +582,10 @@ class _HomePageState extends State<HomePage> {
             children: [
               Stack(
                 children: [
-                  Image.network(
-                    item.imageUrl,
+                  DestinationImage(
+                    imageUrl: item.imageUrl,
                     height: 130,
                     width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Container(
-                      height: 130,
-                      color: AppColors.primaryLight,
-                      child: const Center(
-                        child: Text(
-                          'Foto tidak tersedia',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: AppColors.primaryDark,
-                          ),
-                        ),
-                      ),
-                    ),
                   ),
                   Positioned(
                     top: 10,
@@ -846,20 +833,11 @@ class _HomePageState extends State<HomePage> {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: Image.network(
-                    item.imageUrl,
+                  child: DestinationImage(
+                    imageUrl: item.imageUrl,
                     width: 84,
                     height: 84,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Container(
-                      width: 84,
-                      height: 84,
-                      color: AppColors.primaryLight,
-                      child: const Icon(
-                        Icons.image_not_supported_outlined,
-                        color: AppColors.primaryTeal,
-                      ),
-                    ),
+                    showFallbackLabel: false,
                   ),
                 ),
                 const SizedBox(width: 12),

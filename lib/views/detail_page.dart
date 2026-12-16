@@ -6,6 +6,7 @@ import '../models/destination_model.dart';
 import '../models/itinerary_note_model.dart';
 import '../services/map_launcher_service.dart';
 import '../theme/app_colors.dart';
+import '../widgets/destination_image.dart';
 import '../widgets/location_picker_sheet.dart';
 
 class DetailPage extends StatefulWidget {
@@ -548,21 +549,10 @@ class _DetailPageState extends State<DetailPage> {
   Widget _buildHeroBanner(List<String> gallery, int safeIndex) {
     return Stack(
       children: [
-        Image.network(
-          gallery[safeIndex],
+        DestinationImage(
+          imageUrl: gallery[safeIndex],
           height: 330,
           width: double.infinity,
-          fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) => Container(
-            height: 330,
-            color: AppColors.primaryLight,
-            child: const Center(
-              child: Text(
-                'Foto tidak tersedia',
-                style: TextStyle(color: AppColors.primaryDark),
-              ),
-            ),
-          ),
         ),
         Positioned(
           top: 0,
@@ -824,21 +814,11 @@ class _DetailPageState extends State<DetailPage> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: Image.network(
-                        gallery[index],
+                      child: DestinationImage(
+                        imageUrl: gallery[index],
                         width: 80,
                         height: 64,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          width: 80,
-                          height: 64,
-                          color: AppColors.primaryLight,
-                          child: const Icon(
-                            Icons.broken_image_outlined,
-                            size: 24,
-                            color: AppColors.primaryTeal,
-                          ),
-                        ),
+                        showFallbackLabel: false,
                       ),
                     ),
                   ),

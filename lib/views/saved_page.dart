@@ -4,6 +4,7 @@ import '../controllers/app_controller.dart';
 import '../models/destination_model.dart';
 import '../models/itinerary_note_model.dart';
 import '../theme/app_colors.dart';
+import '../widgets/destination_image.dart';
 import 'category_page.dart';
 import 'detail_page.dart';
 
@@ -151,15 +152,23 @@ class _SavedPageState extends State<SavedPage> {
                 Expanded(
                   child: filtered.isEmpty
                       ? _buildEmptyFilterState()
-                      : ListView.builder(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 8,
+                      : RefreshIndicator(
+                          color: AppColors.primaryTeal,
+                          onRefresh: controller.refreshAll,
+                          child: ListView.builder(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            itemCount: filtered.length,
+                            itemBuilder: (context, index) {
+                              return _buildSavedCard(
+                                controller,
+                                filtered[index],
+                              );
+                            },
                           ),
-                          itemCount: filtered.length,
-                          itemBuilder: (context, index) {
-                            return _buildSavedCard(controller, filtered[index]);
-                          },
                         ),
                 ),
               ],
@@ -363,20 +372,11 @@ class _SavedPageState extends State<SavedPage> {
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(12),
-                      child: Image.network(
-                        item.imageUrl,
+                      child: DestinationImage(
+                        imageUrl: item.imageUrl,
                         width: 90,
                         height: 90,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          width: 90,
-                          height: 90,
-                          color: AppColors.primaryLight,
-                          child: const Icon(
-                            Icons.place,
-                            color: AppColors.primaryTeal,
-                          ),
-                        ),
+                        showFallbackLabel: false,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -459,22 +459,20 @@ class _SavedPageState extends State<SavedPage> {
                             ],
                           ),
                           const SizedBox(height: 6),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  item.formattedPrice,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.primaryDark,
-                                  ),
+                              Text(
+                                item.formattedPrice,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.primaryDark,
                                 ),
                               ),
-                              const SizedBox(width: 8),
                               InkWell(
                                 borderRadius: BorderRadius.circular(8),
                                 onTap: () async {
@@ -506,12 +504,16 @@ class _SavedPageState extends State<SavedPage> {
                                         color: AppColors.primaryDark,
                                       ),
                                       SizedBox(width: 4),
-                                      Text(
-                                        'Petunjuk Arah',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                          color: AppColors.primaryDark,
+                                      Flexible(
+                                        child: Text(
+                                          'Arah',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: AppColors.primaryDark,
+                                          ),
                                         ),
                                       ),
                                     ],
