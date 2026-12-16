@@ -43,12 +43,24 @@ class DestinationModel {
     required this.phone,
   });
 
+  /// Memvalidasi apakah koordinat bersifat finite dan berada pada rentang geografis sah.
+  bool get hasValidCoordinates =>
+      latitude.isFinite &&
+      longitude.isFinite &&
+      latitude >= -90.0 &&
+      latitude <= 90.0 &&
+      longitude >= -180.0 &&
+      longitude <= 180.0;
+
   factory DestinationModel.fromJson(Map<String, dynamic> json) {
+    final double lat = (json['latitude'] as num?)?.toDouble() ?? double.nan;
+    final double lng = (json['longitude'] as num?)?.toDouble() ?? double.nan;
+
     return DestinationModel(
-      id: json['id'] as String? ?? '',
-      name: json['name'] as String? ?? 'Tanpa Nama',
-      category: json['category'] as String? ?? 'Umum',
-      categoryId: json['category_id'] as String? ?? 'all',
+      id: (json['id'] as String? ?? '').trim(),
+      name: (json['name'] as String? ?? 'Tanpa Nama').trim(),
+      category: (json['category'] as String? ?? 'Umum').trim(),
+      categoryId: (json['category_id'] as String? ?? 'all').trim(),
       ticketPrice: (json['ticket_price'] as num?)?.toInt() ?? 0,
       formattedPrice: json['formatted_price'] as String? ?? 'Gratis',
       rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
@@ -57,18 +69,20 @@ class DestinationModel {
       address: json['address'] as String? ?? '',
       city: json['city'] as String? ?? '',
       district: json['district'] as String? ?? '',
-      latitude: (json['latitude'] as num?)?.toDouble() ?? 0.0,
-      longitude: (json['longitude'] as num?)?.toDouble() ?? 0.0,
+      latitude: lat,
+      longitude: lng,
       imageUrl: json['image_url'] as String? ?? '',
-      gallery: (json['gallery'] as List<dynamic>?)
+      gallery:
+          (json['gallery'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
-          [],
+          const <String>[],
       description: json['description'] as String? ?? '',
-      facilities: (json['facilities'] as List<dynamic>?)
+      facilities:
+          (json['facilities'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
-          [],
+          const <String>[],
       isFavorite: json['is_favorite'] as bool? ?? false,
       phone: json['phone'] as String? ?? '',
     );

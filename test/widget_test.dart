@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uts_aplikasi_rekomendasi_destinasi_wisata_kuliner_lokal/controllers/app_controller.dart';
 import 'package:uts_aplikasi_rekomendasi_destinasi_wisata_kuliner_lokal/main.dart';
 import 'package:uts_aplikasi_rekomendasi_destinasi_wisata_kuliner_lokal/models/itinerary_note_model.dart';
 import 'package:uts_aplikasi_rekomendasi_destinasi_wisata_kuliner_lokal/services/persistence_service.dart';
@@ -7,37 +10,69 @@ import 'package:uts_aplikasi_rekomendasi_destinasi_wisata_kuliner_lokal/services
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('PersistenceService unit test - SharedPreferences and Read/Write Files',
-      () async {
-    SharedPreferences.setMockInitialValues({});
+  late Directory tempDir;
 
-    // 1. Verifikasi fungsi SharedPreferences pada PersistenceService
-    final initialFavs =
-        await PersistenceService.loadFavoriteIds(['dest-001', 'dest-002']);
-    expect(initialFavs.length, 2);
-
-    final toggled = await PersistenceService.toggleFavoriteId('dest-003');
-    expect(toggled, isTrue);
-
-    // 2. Verifikasi fungsi Read and Write Files pada PersistenceService
-    const testNote = ItineraryNoteModel(
-      destinationId: 'dest-001',
-      destinationName: 'Taman Nasional Gunung Bromo',
-      plannedDate: '25 Oktober 2026',
-      noteText: 'Uji simpan catatan ke file JSON lokal.',
-      updatedAt: '16 Okt 2026',
-    );
-    await PersistenceService.writeNoteToFile(testNote);
-    final readBack =
-        await PersistenceService.readNoteForDestination('dest-001');
-    expect(readBack, isNotNull);
-    expect(readBack!.destinationName, 'Taman Nasional Gunung Bromo');
+  setUp(() async {
+    tempDir = await Directory.systemTemp.createTemp('loka_widget_test_');
+    SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  testWidgets('App smoke test - loads LokaNusantaraApp',
-      (WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(const LokaNusantaraApp());
+  tearDown(() async {
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  test(
+    'PersistenceService smoke - isolated temp dir CRUD & favorites',
+    () async {
+      final PersistenceService service = PersistenceService(
+        directoryProvider: () async => tempDir,
+      );
+
+      final List<String> initialFavs = await service.loadFavoriteIds(<String>[
+        'dest_01',
+        'dest_02',
+      ]);
+      expect(initialFavs, <String>['dest_01', 'dest_02']);
+
+      final bool toggled = await service.toggleFavoriteId('dest_03');
+      expect(toggled, isTrue);
+
+      const ItineraryNoteModel testNote = ItineraryNoteModel(
+        destinationId: 'dest_01',
+        destinationName: 'Taman Nasional Bromo Tengger Semeru',
+        plannedDate: '2026-12-20',
+        noteText: 'Uji simpan catatan ke file JSON lokal.',
+        updatedAt: '2026-12-16T08:00:00Z',
+      );
+      await service.writeNoteToFile(testNote);
+      final ItineraryNoteModel? readBack = await service.readNoteForDestination(
+        'dest_01',
+      );
+      expect(readBack, isNotNull);
+      expect(readBack!.destinationName, 'Taman Nasional Bromo Tengger Semeru');
+      expect(readBack.noteText, 'Uji simpan catatan ke file JSON lokal.');
+    },
+  );
+
+  testWidgets('App smoke test - loads LokaNusantaraApp and 16 destinations', (
+    WidgetTester tester,
+  ) async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final PersistenceService service = PersistenceService(
+      prefsProvider: () async => prefs,
+      directoryProvider: () async => tempDir,
+    );
+    final AppController controller = AppController(persistenceService: service);
+    await tester.runAsync(() => controller.initialize());
+
+    await tester.pumpWidget(LokaNusantaraApp(controller: controller));
+    await tester.pump(const Duration(milliseconds: 300));
+
     expect(find.byType(LokaNusantaraApp), findsOneWidget);
+    expect(controller.destinations.length, 16);
+    expect(controller.favoriteCount, 9);
+    expect(find.text('Jelajahi Malang Raya'), findsOneWidget);
   });
 }

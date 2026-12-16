@@ -1,12 +1,14 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+
+import '../controllers/app_controller.dart';
 import '../models/destination_model.dart';
-import '../models/itinerary_note_model.dart';
-import '../services/persistence_service.dart';
+import '../models/location_reference_model.dart';
+import '../services/catalog_service.dart';
+import '../theme/app_colors.dart';
 import 'category_page.dart';
-import 'saved_page.dart';
+import 'detail_page.dart';
 import 'profile_page.dart';
+import 'saved_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -18,45 +20,8 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  static const Color primaryTeal = Color(0xFF0D9488);
-  static const Color primaryDark = Color(0xFF0F766E);
-  static const Color primaryLight = Color(0xFFCCFBF1);
-  static const Color accentAmber = Color(0xFFF59E0B);
-  static const Color backgroundLight = Color(0xFFF8FAFC);
-  static const Color surfaceWhite = Color(0xFFFFFFFF);
-  static const Color borderSubtle = Color(0xFFE2E8F0);
-  static const Color textPrimary = Color(0xFF0F172A);
-  static const Color textMuted = Color(0xFF64748B);
-  static const Color favoriteRed = Color(0xFFEF4444);
-
-  List<DestinationModel> _allDestinations = [];
-  List<DestinationModel> _filteredDestinations = [];
-  Map<String, ItineraryNoteModel> _localNotes = {};
-  bool _isLoading = true;
-  String _selectedCategory = 'Semua';
   final TextEditingController _searchController = TextEditingController();
-
-  String _currentKecamatan = 'Klojen';
-  String _currentKota = 'Kota Malang';
-  double _userLat = -7.9826;
-  double _userLng = 112.6308;
-
-  final List<String> _categories = [
-    'Semua',
-    'Wisata Alam',
-    'Budaya & Edukasi',
-    'Wahana Rekreasi',
-    'Kuliner Legendaris',
-    'Kafe & Santai',
-  ];
-
   int _currentNavIndex = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadDestinationsAndPersistence();
-  }
 
   @override
   void dispose() {
@@ -64,234 +29,198 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
-  /// Memuat katalog destinasi secara asinkron serta menyinkronkan data dari
-  /// SharedPreferences dan berkas catatan lokal (Read and Write Files).
-  Future<void> _loadDestinationsAndPersistence() async {
-    try {
-      final String jsonString =
-          await rootBundle.loadString('assets/data/destinations.json');
-      final List<dynamic> jsonList = json.decode(jsonString) as List<dynamic>;
+  List<DestinationModel> _computeFiltered(AppController controller) {
+    final String query = _searchController.text.toLowerCase().trim();
+    final String selectedCategory = controller.homeCategory;
 
-      final List<DestinationModel> rawList = jsonList
-          .map((item) => DestinationModel.fromJson(item as Map<String, dynamic>))
-          .toList();
-
-      // Ambil daftar favorit default dari JSON jika belum pernah diinisialisasi
-      final List<String> defaultFavIds = rawList
-          .where((item) => item.isFavorite)
-          .map((item) => item.id)
-          .toList();
-
-      // 1. Baca data persisten dari SharedPreferences
-      final List<String> savedFavIds =
-          await PersistenceService.loadFavoriteIds(defaultFavIds);
-      final String savedCategory = await PersistenceService.loadLastCategory();
-      final Map<String, dynamic> savedLocation =
-          await PersistenceService.loadUserLocation();
-
-      // 2. Baca seluruh catatan rencana kunjungan dari File lokal
-      final Map<String, ItineraryNoteModel> notesMap =
-          await PersistenceService.readAllNotesFromFile();
-
-      // Sinkronkan status isFavorite pada setiap objek destinasi
-      final List<DestinationModel> syncedList = rawList.map((item) {
-        return item.copyWith(isFavorite: savedFavIds.contains(item.id));
-      }).toList();
-
-      if (!mounted) return;
-      setState(() {
-        _allDestinations = syncedList;
-        _selectedCategory =
-            _categories.contains(savedCategory) ? savedCategory : 'Semua';
-        _currentKecamatan = savedLocation['district'] as String;
-        _currentKota = savedLocation['city'] as String;
-        _userLat = savedLocation['latitude'] as double;
-        _userLng = savedLocation['longitude'] as double;
-        _localNotes = notesMap;
-        _isLoading = false;
-      });
-      _applyFilter();
-    } catch (e) {
-      debugPrint('Gagal memuat data aplikasi: $e');
-      if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-      });
-    }
+    return controller.destinations.where((item) {
+      final bool matchesCategory =
+          selectedCategory == 'Semua' || item.category == selectedCategory;
+      final bool matchesQuery =
+          query.isEmpty ||
+          item.name.toLowerCase().contains(query) ||
+          item.district.toLowerCase().contains(query) ||
+          item.city.toLowerCase().contains(query) ||
+          item.category.toLowerCase().contains(query);
+      return matchesCategory && matchesQuery;
+    }).toList();
   }
 
-  /// Menyinkronkan ulang status favorit (SharedPreferences) dan catatan (File)
-  /// setelah pengguna kembali dari halaman detail.
-  Future<void> _syncPersistenceState() async {
-    final List<String> defaultFavIds = _allDestinations
-        .where((item) => item.isFavorite)
-        .map((item) => item.id)
-        .toList();
-    final List<String> savedFavIds =
-        await PersistenceService.loadFavoriteIds(defaultFavIds);
-    final Map<String, ItineraryNoteModel> notesMap =
-        await PersistenceService.readAllNotesFromFile();
-
-    if (!mounted) return;
-    setState(() {
-      _allDestinations = _allDestinations.map((item) {
-        return item.copyWith(isFavorite: savedFavIds.contains(item.id));
-      }).toList();
-      _localNotes = notesMap;
-    });
-    _applyFilter();
-  }
-
-  /// Logika filter gabungan berdasarkan kata kunci pencarian dan kategori
-  void _applyFilter() {
-    final query = _searchController.text.toLowerCase().trim();
-    setState(() {
-      _filteredDestinations = _allDestinations.where((item) {
-        final matchesCategory =
-            _selectedCategory == 'Semua' || item.category == _selectedCategory;
-        final matchesQuery = query.isEmpty ||
-            item.name.toLowerCase().contains(query) ||
-            item.district.toLowerCase().contains(query) ||
-            item.city.toLowerCase().contains(query) ||
-            item.category.toLowerCase().contains(query);
-        return matchesCategory && matchesQuery;
-      }).toList();
-    });
-  }
-
-  /// Mengubah status favorit destinasi dan menyimpannya secara persisten ke SharedPreferences
-  Future<void> _toggleBookmark(String id) async {
-    setState(() {
-      final index = _allDestinations.indexWhere((item) => item.id == id);
-      if (index != -1) {
-        final currentFav = _allDestinations[index].isFavorite;
-        _allDestinations[index] =
-            _allDestinations[index].copyWith(isFavorite: !currentFav);
-        _applyFilter();
-      }
-    });
-
-    final List<String> updatedFavIds = _allDestinations
-        .where((item) => item.isFavorite)
-        .map((item) => item.id)
-        .toList();
-    await PersistenceService.saveFavoriteIds(updatedFavIds);
-
+  Future<void> _toggleBookmark(AppController controller, String id) async {
+    final ActionResult result = await controller.toggleFavorite(id);
     if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Daftar favorit berhasil disimpan ke SharedPreferences!'),
-        duration: Duration(seconds: 1),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
-  /// Memperbarui lokasi pengguna dan menyimpannya ke SharedPreferences
-  Future<void> _refreshLocation() async {
-    final bool isMalang = _currentKecamatan == 'Klojen';
-    final String nextDistrict = isMalang ? 'Batu' : 'Klojen';
-    final String nextCity = isMalang ? 'Kota Wisata Batu' : 'Kota Malang';
-    final double nextLat = isMalang ? -7.8712 : -7.9826;
-    final double nextLng = isMalang ? 112.5273 : 112.6308;
-
-    setState(() {
-      _currentKecamatan = nextDistrict;
-      _currentKota = nextCity;
-      _userLat = nextLat;
-      _userLng = nextLng;
-    });
-
-    await PersistenceService.saveUserLocation(
-      district: nextDistrict,
-      city: nextCity,
-      latitude: nextLat,
-      longitude: nextLng,
-    );
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Lokasi disimpan di SharedPreferences: $nextDistrict, $nextCity',
+          result.success
+              ? (controller.isFavorite(id)
+                    ? 'Destinasi ditambahkan ke favorit.'
+                    : 'Destinasi dihapus dari favorit.')
+              : (result.message ?? 'Perubahan belum tersimpan. Coba lagi.'),
         ),
+        backgroundColor: result.success ? null : AppColors.dangerRed,
         duration: const Duration(seconds: 2),
         behavior: SnackBarBehavior.floating,
       ),
     );
   }
 
-  /// Membuka halaman detail dan menyinkronkan data persisten saat kembali
-  Future<void> _openDetailPage(DestinationModel item) async {
-    await Navigator.pushNamed(
-      context,
-      '/detail',
-      arguments: item,
+  Future<void> _selectReferenceQuickSheet(AppController controller) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Pilih titik acuan manual',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Lokasi dipakai untuk menghitung kedekatan dan disimpan secara lokal di perangkat.',
+                style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+              ),
+              const SizedBox(height: 16),
+              ListTile(
+                leading: const Icon(
+                  Icons.location_city,
+                  color: AppColors.primaryTeal,
+                ),
+                title: const Text('Acuan: Klojen, Kota Malang'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final res = await controller.selectManualLocation(
+                    LocationReferenceModel.manualKlojen,
+                  );
+                  if (!mounted || res.success) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(res.message ?? 'Gagal menyimpan lokasi.'),
+                    ),
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.terrain,
+                  color: AppColors.primaryTeal,
+                ),
+                title: const Text('Acuan: Batu, Kota Batu'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final res = await controller.selectManualLocation(
+                    LocationReferenceModel.manualBatu,
+                  );
+                  if (!mounted || res.success) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(res.message ?? 'Gagal menyimpan lokasi.'),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
     );
-    await _syncPersistenceState();
+  }
+
+  Future<void> _openDetailPage(DestinationModel item) async {
+    await Navigator.pushNamed(context, DetailPage.routeName, arguments: item);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
+    final AppController controller = AppControllerScope.of(context);
+
+    if (controller.isLoadingCatalog && controller.destinations.isEmpty) {
       return const Scaffold(
-        backgroundColor: backgroundLight,
+        backgroundColor: AppColors.backgroundLight,
         body: Center(
-          child: CircularProgressIndicator(color: primaryTeal),
+          child: CircularProgressIndicator(color: AppColors.primaryTeal),
         ),
       );
     }
 
-    // IndexedStack mempertahankan state seluruh 4 tab navigasi utama
+    if (controller.catalogError != null && controller.destinations.isEmpty) {
+      return Scaffold(
+        backgroundColor: AppColors.backgroundLight,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.error_outline_rounded,
+                    size: 56,
+                    color: AppColors.dangerRed,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    controller.catalogError!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  ElevatedButton.icon(
+                    onPressed: () =>
+                        controller.initialize(forceReloadCatalog: true),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryTeal,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Coba Lagi'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
-      backgroundColor: backgroundLight,
+      backgroundColor: AppColors.backgroundLight,
       body: IndexedStack(
         index: _currentNavIndex,
         children: [
-          // Tab 0: Beranda (Home)
-          SafeArea(child: _buildHomeTabContent()),
-
-          // Tab 1: Eksplor (Category Page)
-          CategoryPage(
-            isStandalone: false,
-            initialItems: _allDestinations,
-            onToggleBookmark: _toggleBookmark,
-            onDataChanged: _syncPersistenceState,
-            userLat: _userLat,
-            userLng: _userLng,
-          ),
-
-          // Tab 2: Disimpan (Saved / Bookmarks Page)
+          SafeArea(child: _buildHomeTabContent(controller)),
+          const CategoryPage(isStandalone: false),
           SavedPage(
-            initialItems: _allDestinations,
-            localNotes: _localNotes,
-            onToggleBookmark: _toggleBookmark,
-            onDataChanged: _syncPersistenceState,
+            isStandalone: false,
             onExploreTap: () {
               setState(() {
-                _currentNavIndex = 0;
+                _currentNavIndex = 1;
               });
             },
-            isStandalone: false,
           ),
-
-          // Tab 3: Akun (Profile Mahasiswa & Diagnostik Penyimpanan)
           ProfilePage(
-            savedCount: _allDestinations.where((d) => d.isFavorite).length,
-            notesCount: _localNotes.length,
-            currentCity: _currentKota,
-            currentDistrict: _currentKecamatan,
+            isStandalone: false,
             onOpenSaved: () {
               setState(() {
                 _currentNavIndex = 2;
               });
             },
-            onResetPersistence: () async {
-              await PersistenceService.resetAllPersistenceData();
-              await _loadDestinationsAndPersistence();
-            },
-            isStandalone: false,
           ),
         ],
       ),
@@ -299,11 +228,15 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  /// Konten Utama Tab Beranda
-  Widget _buildHomeTabContent() {
+  Widget _buildHomeTabContent(AppController controller) {
+    final List<DestinationModel> filtered = _computeFiltered(controller);
+    final bool isDefaultLanding =
+        _searchController.text.trim().isEmpty &&
+        controller.homeCategory == 'Semua';
+
     return RefreshIndicator(
-      color: primaryTeal,
-      onRefresh: _loadDestinationsAndPersistence,
+      color: AppColors.primaryTeal,
+      onRefresh: controller.refreshAll,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         child: Padding(
@@ -311,29 +244,19 @@ class _HomePageState extends State<HomePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. Header Lokasi GPS & Indikator Data Persistence
-              _buildLocationHeader(),
-
+              _buildLocationHeader(controller),
               const SizedBox(height: 16),
-
-              // 2. Greeting & Search Bar
-              _buildHeroSearchSection(),
-
+              _buildHeroSearchSection(controller),
               const SizedBox(height: 20),
-
-              // 3. Filter Kategori (Horizontal Chips)
-              _buildCategoryFilter(),
-
+              _buildCategoryFilter(controller),
               const SizedBox(height: 24),
-
-              // 4. Seksi Destinasi Populer (Horizontal Carousel)
-              _buildFeaturedSection(),
-
-              const SizedBox(height: 24),
-
-              // 5. Seksi Kuliner Legendaris (Vertical Feed)
-              _buildCulinarySection(),
-
+              if (isDefaultLanding) ...[
+                _buildFeaturedSection(controller, filtered),
+                const SizedBox(height: 24),
+                _buildCulinarySection(controller, filtered),
+              ] else ...[
+                _buildUnifiedSearchResultsSection(controller, filtered),
+              ],
               const SizedBox(height: 16),
             ],
           ),
@@ -342,83 +265,77 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  /// Menampilkan chip lokasi pengguna saat ini yang tersimpan di SharedPreferences
-  Widget _buildLocationHeader() {
+  Widget _buildLocationHeader(AppController controller) {
+    final LocationReferenceModel loc = controller.locationReference;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20.0),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          // GPS Location Pill
-          InkWell(
-            onTap: _refreshLocation,
-            borderRadius: BorderRadius.circular(50),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: primaryLight.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(50),
-                border: Border.all(color: primaryTeal.withValues(alpha: 0.2)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.location_on,
-                    color: primaryTeal,
-                    size: 18,
+          Flexible(
+            child: InkWell(
+              onTap: () => _selectReferenceQuickSheet(controller),
+              borderRadius: BorderRadius.circular(50),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryLight.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(50),
+                  border: Border.all(
+                    color: AppColors.primaryTeal.withValues(alpha: 0.2),
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '$_currentKecamatan, $_currentKota',
-                    style: const TextStyle(
-                      color: primaryDark,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.location_on,
+                      color: AppColors.primaryTeal,
+                      size: 18,
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  const Icon(
-                    Icons.sync_rounded,
-                    color: primaryDark,
-                    size: 15,
-                  ),
-                ],
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        loc.sourceDisplayLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.primaryDark,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: AppColors.primaryDark,
+                      size: 18,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-
-          // Tombol Info Status Penyimpanan Lokal
+          const SizedBox(width: 10),
           Container(
             decoration: BoxDecoration(
-              color: surfaceWhite,
+              color: AppColors.surfaceWhite,
               shape: BoxShape.circle,
-              border: Border.all(color: borderSubtle),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.03),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              border: Border.all(color: AppColors.borderSubtle),
             ),
             child: IconButton(
               icon: const Icon(Icons.storage_rounded),
-              color: primaryTeal,
+              color: AppColors.primaryTeal,
               iconSize: 20,
-              tooltip: 'Status Penyimpanan Lokal',
+              tooltip: 'Buka Diagnostik & Akun',
               onPressed: () {
-                final favCount =
-                    _allDestinations.where((d) => d.isFavorite).length;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'Data Persistence Aktif: $favCount Favorit (SharedPrefs) & ${_localNotes.length} Catatan (File JSON)',
-                    ),
-                    duration: const Duration(seconds: 2),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
+                setState(() {
+                  _currentNavIndex = 3;
+                });
               },
             ),
           ),
@@ -427,57 +344,57 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildHeroSearchSection() {
+  Widget _buildHeroSearchSection(AppController controller) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Halo, Petualang! 🌿',
+            'Halo, Petualang!',
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w500,
-              color: textMuted,
+              color: AppColors.textMuted,
             ),
           ),
           const SizedBox(height: 4),
           const Text(
-            'Eksplor Wisata & Kuliner',
+            'Jelajahi Malang Raya',
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.bold,
-              color: textPrimary,
+              color: AppColors.textPrimary,
               letterSpacing: -0.3,
             ),
           ),
           const SizedBox(height: 16),
           Container(
             decoration: BoxDecoration(
-              color: surfaceWhite,
+              color: AppColors.surfaceWhite,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: borderSubtle),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.03),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
+              border: Border.all(color: AppColors.borderSubtle),
             ),
             child: TextField(
               controller: _searchController,
-              onChanged: (_) => _applyFilter(),
+              onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 hintText: 'Cari destinasi, bakso, kafe...',
-                hintStyle: const TextStyle(color: textMuted, fontSize: 14),
-                prefixIcon: const Icon(Icons.search, color: primaryTeal),
+                hintStyle: const TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: 14,
+                ),
+                prefixIcon: const Icon(
+                  Icons.search,
+                  color: AppColors.primaryTeal,
+                ),
                 suffixIcon: _searchController.text.isNotEmpty
                     ? IconButton(
+                        tooltip: 'Hapus pencarian',
                         icon: const Icon(Icons.clear, size: 18),
                         onPressed: () {
                           _searchController.clear();
-                          _applyFilter();
+                          setState(() {});
                         },
                       )
                     : null,
@@ -494,55 +411,60 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildCategoryFilter() {
+  Widget _buildCategoryFilter(AppController controller) {
     return SizedBox(
-      height: 38,
+      height: 44,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 20),
-        itemCount: _categories.length,
+        itemCount: CatalogService.canonicalCategories.length,
         itemBuilder: (context, index) {
-          final category = _categories[index];
-          final isSelected = _selectedCategory == category;
+          final String category = CatalogService.canonicalCategories[index];
+          final bool isSelected = controller.homeCategory == category;
 
           return Padding(
             padding: const EdgeInsets.only(right: 8.0),
             child: InkWell(
-              onTap: () {
-                setState(() {
-                  _selectedCategory = category;
-                });
-                _applyFilter();
-                PersistenceService.saveLastCategory(category);
+              onTap: () async {
+                final ScaffoldMessengerState messenger = ScaffoldMessenger.of(
+                  context,
+                );
+                final res = await controller.setHomeCategory(category);
+                if (!mounted || res.success) return;
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      res.message ?? 'Filter kategori belum tersimpan.',
+                    ),
+                  ),
+                );
               },
               borderRadius: BorderRadius.circular(50),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
-                  color: isSelected ? primaryTeal : surfaceWhite,
+                  color: isSelected
+                      ? AppColors.primaryTeal
+                      : AppColors.surfaceWhite,
                   borderRadius: BorderRadius.circular(50),
                   border: Border.all(
-                    color: isSelected ? primaryTeal : borderSubtle,
+                    color: isSelected
+                        ? AppColors.primaryTeal
+                        : AppColors.borderSubtle,
                   ),
-                  boxShadow: isSelected
-                      ? [
-                          BoxShadow(
-                            color: primaryTeal.withValues(alpha: 0.3),
-                            blurRadius: 8,
-                            offset: const Offset(0, 3),
-                          ),
-                        ]
-                      : [],
                 ),
                 child: Center(
                   child: Text(
                     category,
                     style: TextStyle(
-                      color: isSelected ? Colors.white : textPrimary,
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.w500,
+                      color: isSelected ? Colors.white : AppColors.textPrimary,
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.w500,
                       fontSize: 13,
                     ),
                   ),
@@ -555,9 +477,98 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildFeaturedSection() {
-    final featuredItems =
-        _filteredDestinations.where((item) => item.rating >= 4.7).toList();
+  Widget _buildUnifiedSearchResultsSection(
+    AppController controller,
+    List<DestinationModel> filtered,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  'Hasil (${filtered.length} tempat)',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () {
+                  _searchController.clear();
+                  controller.setHomeCategory('Semua');
+                  setState(() {});
+                },
+                child: const Text('Reset filter'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (filtered.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceWhite,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.borderSubtle),
+              ),
+              child: Column(
+                children: [
+                  const Icon(
+                    Icons.search_off_rounded,
+                    size: 42,
+                    color: AppColors.textMuted,
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Tidak ada destinasi yang cocok.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    onPressed: () {
+                      _searchController.clear();
+                      controller.setHomeCategory('Semua');
+                      setState(() {});
+                    },
+                    child: const Text('Reset filter'),
+                  ),
+                ],
+              ),
+            )
+          else
+            ListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: filtered.length,
+              itemBuilder: (context, index) {
+                return _buildCulinaryListCard(controller, filtered[index]);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFeaturedSection(
+    AppController controller,
+    List<DestinationModel> filtered,
+  ) {
+    final List<DestinationModel> featuredItems = filtered
+        .where((item) => item.rating >= 4.7)
+        .toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -567,16 +578,18 @@ class _HomePageState extends State<HomePage> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Destinasi Populer ⭐',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: textPrimary,
+              const Expanded(
+                child: Text(
+                  'Destinasi Populer ⭐',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
-              InkWell(
-                onTap: () {
+              TextButton(
+                onPressed: () {
                   setState(() {
                     _currentNavIndex = 1;
                   });
@@ -586,7 +599,7 @@ class _HomePageState extends State<HomePage> {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: primaryTeal,
+                    color: AppColors.primaryTeal,
                   ),
                 ),
               ),
@@ -600,14 +613,13 @@ class _HomePageState extends State<HomePage> {
                 child: Text('Tidak ada destinasi yang cocok.'),
               )
             : SizedBox(
-                height: 270,
+                height: 274,
                 child: ListView.builder(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   itemCount: featuredItems.length,
                   itemBuilder: (context, index) {
-                    final item = featuredItems[index];
-                    return _buildFeaturedCard(item);
+                    return _buildFeaturedCard(controller, featuredItems[index]);
                   },
                 ),
               ),
@@ -615,8 +627,8 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildFeaturedCard(DestinationModel item) {
-    final bool hasNote = _localNotes.containsKey(item.id);
+  Widget _buildFeaturedCard(AppController controller, DestinationModel item) {
+    final bool hasNote = controller.noteFor(item.id) != null;
 
     return Container(
       width: 210,
@@ -625,16 +637,15 @@ class _HomePageState extends State<HomePage> {
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: borderSubtle),
+          side: const BorderSide(color: AppColors.borderSubtle),
         ),
-        color: surfaceWhite,
+        color: AppColors.surfaceWhite,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => _openDetailPage(item),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Foto Destinasi dengan overlay bookmark dan rating
               Stack(
                 children: [
                   Image.network(
@@ -644,13 +655,18 @@ class _HomePageState extends State<HomePage> {
                     fit: BoxFit.cover,
                     errorBuilder: (context, error, stackTrace) => Container(
                       height: 130,
-                      color: primaryLight,
+                      color: AppColors.primaryLight,
                       child: const Center(
-                        child: Icon(Icons.broken_image, color: primaryTeal),
+                        child: Text(
+                          'Foto tidak tersedia',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: AppColors.primaryDark,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                  // Rating Badge
                   Positioned(
                     top: 10,
                     left: 10,
@@ -668,7 +684,7 @@ class _HomePageState extends State<HomePage> {
                         children: [
                           const Icon(
                             Icons.star_rounded,
-                            color: accentAmber,
+                            color: AppColors.accentAmber,
                             size: 14,
                           ),
                           const SizedBox(width: 4),
@@ -684,7 +700,6 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ),
                   ),
-                  // Indikator Catatan Lokal Tersimpan (jika ada)
                   if (hasNote)
                     Positioned(
                       bottom: 8,
@@ -695,7 +710,7 @@ class _HomePageState extends State<HomePage> {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: primaryDark.withValues(alpha: 0.88),
+                          color: AppColors.primaryDark.withValues(alpha: 0.88),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: const Row(
@@ -711,7 +726,7 @@ class _HomePageState extends State<HomePage> {
                               'Catatan',
                               style: TextStyle(
                                 color: Colors.white,
-                                fontSize: 9.5,
+                                fontSize: 10,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -719,24 +734,27 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
                     ),
-                  // Tombol Favorit
                   Positioned(
-                    top: 8,
-                    right: 8,
-                    child: InkWell(
-                      onTap: () => _toggleBookmark(item.id),
-                      borderRadius: BorderRadius.circular(50),
-                      child: Container(
+                    top: 4,
+                    right: 4,
+                    child: IconButton(
+                      tooltip: item.isFavorite
+                          ? 'Hapus dari favorit'
+                          : 'Simpan ke favorit',
+                      onPressed: () => _toggleBookmark(controller, item.id),
+                      icon: Container(
                         padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
-                          color: surfaceWhite.withValues(alpha: 0.9),
+                          color: AppColors.surfaceWhite.withValues(alpha: 0.9),
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
                           item.isFavorite
                               ? Icons.favorite
                               : Icons.favorite_border,
-                          color: item.isFavorite ? favoriteRed : textMuted,
+                          color: item.isFavorite
+                              ? AppColors.favoriteRed
+                              : AppColors.textMuted,
                           size: 16,
                         ),
                       ),
@@ -744,8 +762,6 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ],
               ),
-
-              // Detail Teks
               Padding(
                 padding: const EdgeInsets.all(12.0),
                 child: Column(
@@ -753,10 +769,12 @@ class _HomePageState extends State<HomePage> {
                   children: [
                     Text(
                       item.category.toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
-                        color: primaryTeal,
+                        color: AppColors.primaryTeal,
                         letterSpacing: 0.5,
                       ),
                     ),
@@ -768,7 +786,7 @@ class _HomePageState extends State<HomePage> {
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
-                        color: textPrimary,
+                        color: AppColors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -777,7 +795,7 @@ class _HomePageState extends State<HomePage> {
                         const Icon(
                           Icons.location_on_outlined,
                           size: 12,
-                          color: textMuted,
+                          color: AppColors.textMuted,
                         ),
                         const SizedBox(width: 4),
                         Expanded(
@@ -787,7 +805,7 @@ class _HomePageState extends State<HomePage> {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 11,
-                              color: textMuted,
+                              color: AppColors.textMuted,
                             ),
                           ),
                         ),
@@ -796,10 +814,12 @@ class _HomePageState extends State<HomePage> {
                     const SizedBox(height: 8),
                     Text(
                       item.formattedPrice,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: primaryDark,
+                        color: AppColors.primaryDark,
                       ),
                     ),
                   ],
@@ -812,11 +832,16 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildCulinarySection() {
-    final culinaryItems = _filteredDestinations
-        .where((item) =>
-            item.category == 'Kuliner Legendaris' ||
-            item.category == 'Kafe & Santai')
+  Widget _buildCulinarySection(
+    AppController controller,
+    List<DestinationModel> filtered,
+  ) {
+    final List<DestinationModel> culinaryItems = filtered
+        .where(
+          (item) =>
+              item.category == 'Kuliner Legendaris' ||
+              item.category == 'Kafe & Santai',
+        )
         .toList();
 
     return Padding(
@@ -827,28 +852,26 @@ class _HomePageState extends State<HomePage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Kuliner Legendaris Khas 🍜',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: textPrimary,
+              const Expanded(
+                child: Text(
+                  'Kuliner Legendaris Khas 🍜',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
-              InkWell(
-                onTap: () {
-                  setState(() {
-                    _selectedCategory = 'Kuliner Legendaris';
-                  });
-                  _applyFilter();
-                  PersistenceService.saveLastCategory('Kuliner Legendaris');
+              TextButton(
+                onPressed: () {
+                  controller.setHomeCategory('Kuliner Legendaris');
                 },
                 child: const Text(
                   'Filter Kuliner',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: primaryTeal,
+                    color: AppColors.primaryTeal,
                   ),
                 ),
               ),
@@ -860,8 +883,7 @@ class _HomePageState extends State<HomePage> {
             physics: const NeverScrollableScrollPhysics(),
             itemCount: culinaryItems.length,
             itemBuilder: (context, index) {
-              final item = culinaryItems[index];
-              return _buildCulinaryListCard(item);
+              return _buildCulinaryListCard(controller, culinaryItems[index]);
             },
           ),
         ],
@@ -869,16 +891,19 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildCulinaryListCard(DestinationModel item) {
+  Widget _buildCulinaryListCard(
+    AppController controller,
+    DestinationModel item,
+  ) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       child: Card(
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: borderSubtle),
+          side: const BorderSide(color: AppColors.borderSubtle),
         ),
-        color: surfaceWhite,
+        color: AppColors.surfaceWhite,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => _openDetailPage(item),
@@ -896,8 +921,11 @@ class _HomePageState extends State<HomePage> {
                     errorBuilder: (context, error, stackTrace) => Container(
                       width: 84,
                       height: 84,
-                      color: primaryLight,
-                      child: const Icon(Icons.restaurant, color: primaryTeal),
+                      color: AppColors.primaryLight,
+                      child: const Icon(
+                        Icons.image_not_supported_outlined,
+                        color: AppColors.primaryTeal,
+                      ),
                     ),
                   ),
                 ),
@@ -917,29 +945,39 @@ class _HomePageState extends State<HomePage> {
                               style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
-                                color: textPrimary,
+                                color: AppColors.textPrimary,
                               ),
                             ),
                           ),
-                          InkWell(
-                            onTap: () => _toggleBookmark(item.id),
-                            child: Icon(
+                          IconButton(
+                            tooltip: item.isFavorite
+                                ? 'Hapus dari favorit'
+                                : 'Simpan ke favorit',
+                            constraints: const BoxConstraints(
+                              minWidth: 40,
+                              minHeight: 40,
+                            ),
+                            padding: EdgeInsets.zero,
+                            onPressed: () =>
+                                _toggleBookmark(controller, item.id),
+                            icon: Icon(
                               item.isFavorite
                                   ? Icons.favorite
                                   : Icons.favorite_border,
-                              color: item.isFavorite ? favoriteRed : textMuted,
+                              color: item.isFavorite
+                                  ? AppColors.favoriteRed
+                                  : AppColors.textMuted,
                               size: 18,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 4),
                       Row(
                         children: [
                           const Icon(
                             Icons.access_time,
                             size: 12,
-                            color: textMuted,
+                            color: AppColors.textMuted,
                           ),
                           const SizedBox(width: 4),
                           Expanded(
@@ -949,7 +987,7 @@ class _HomePageState extends State<HomePage> {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontSize: 11,
-                                color: textMuted,
+                                color: AppColors.textMuted,
                               ),
                             ),
                           ),
@@ -959,19 +997,23 @@ class _HomePageState extends State<HomePage> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            item.formattedPrice,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: primaryTeal,
+                          Expanded(
+                            child: Text(
+                              item.formattedPrice,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primaryTeal,
+                              ),
                             ),
                           ),
                           Row(
                             children: [
                               const Icon(
                                 Icons.star_rounded,
-                                color: accentAmber,
+                                color: AppColors.accentAmber,
                                 size: 16,
                               ),
                               const SizedBox(width: 2),
@@ -980,7 +1022,7 @@ class _HomePageState extends State<HomePage> {
                                 style: const TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
-                                  color: textPrimary,
+                                  color: AppColors.textPrimary,
                                 ),
                               ),
                             ],
@@ -1000,18 +1042,11 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildBottomNavigationBar() {
     return Container(
-      decoration: BoxDecoration(
-        color: surfaceWhite,
-        border: const Border(
-          top: BorderSide(color: borderSubtle, width: 1),
+      decoration: const BoxDecoration(
+        color: AppColors.surfaceWhite,
+        border: Border(
+          top: BorderSide(color: AppColors.borderSubtle, width: 1),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, -2),
-          ),
-        ],
       ),
       child: BottomNavigationBar(
         currentIndex: _currentNavIndex,
@@ -1021,9 +1056,9 @@ class _HomePageState extends State<HomePage> {
           });
         },
         type: BottomNavigationBarType.fixed,
-        backgroundColor: surfaceWhite,
-        selectedItemColor: primaryTeal,
-        unselectedItemColor: textMuted,
+        backgroundColor: AppColors.surfaceWhite,
+        selectedItemColor: AppColors.primaryTeal,
+        unselectedItemColor: AppColors.textMuted,
         selectedLabelStyle: const TextStyle(
           fontWeight: FontWeight.w600,
           fontSize: 11,
