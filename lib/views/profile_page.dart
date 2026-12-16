@@ -4,6 +4,7 @@ import '../controllers/app_controller.dart';
 import '../models/location_reference_model.dart';
 import '../services/persistence_service.dart';
 import '../theme/app_colors.dart';
+import '../widgets/location_picker_sheet.dart';
 import 'saved_page.dart';
 
 class ProfilePage extends StatelessWidget {
@@ -83,7 +84,7 @@ class ProfilePage extends StatelessWidget {
                   title: 'Preferensi Lokasi Aktif',
                   subtitle:
                       '${loc.sourceDisplayLabel} • ${loc.formattedCoordinates}',
-                  onTap: () => _showLocationInfoDialog(context, controller),
+                  onTap: () => LocationPickerSheet.show(context),
                 ),
                 _MenuItem(
                   icon: Icons.folder_special_outlined,
@@ -388,72 +389,6 @@ class ProfilePage extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-
-  void _showLocationInfoDialog(BuildContext context, AppController controller) {
-    final LocationReferenceModel loc = controller.locationReference;
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.location_on, color: AppColors.primaryTeal),
-            SizedBox(width: 8),
-            Expanded(child: Text('Preferensi Lokasi Tersimpan')),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Sumber: ${loc.sourceDisplayLabel}'),
-            const SizedBox(height: 4),
-            Text('Koordinat: ${loc.formattedCoordinates}'),
-            if (loc.formatCapturedAtLocal() != null) ...[
-              const SizedBox(height: 4),
-              Text('Diperbarui: ${loc.formatCapturedAtLocal()}'),
-            ],
-            if (loc.formattedAccuracy != null) ...[
-              const SizedBox(height: 4),
-              Text('Akurasi: ${loc.formattedAccuracy}'),
-            ],
-            const SizedBox(height: 8),
-            const Text(
-              'Koordinat disimpan secara lokal di perangkat untuk menghitung jarak destinasi.',
-              style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-            ),
-          ],
-        ),
-        actions: [
-          if (loc.source != LocationSource.defaultReference)
-            TextButton(
-              onPressed: () async {
-                Navigator.pop(ctx);
-                final ActionResult res = await controller.clearSavedLocation();
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      res.message ?? 'Lokasi direset ke acuan default.',
-                    ),
-                  ),
-                );
-              },
-              child: const Text(
-                'Hapus Lokasi',
-                style: TextStyle(color: AppColors.dangerRed),
-              ),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text(
-              'Tutup',
-              style: TextStyle(color: AppColors.primaryTeal),
-            ),
-          ),
-        ],
-      ),
     );
   }
 

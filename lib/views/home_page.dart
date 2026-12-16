@@ -5,6 +5,7 @@ import '../models/destination_model.dart';
 import '../models/location_reference_model.dart';
 import '../services/catalog_service.dart';
 import '../theme/app_colors.dart';
+import '../widgets/location_picker_sheet.dart';
 import 'category_page.dart';
 import 'detail_page.dart';
 import 'profile_page.dart';
@@ -67,75 +68,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _selectReferenceQuickSheet(AppController controller) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Pilih titik acuan manual',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Lokasi dipakai untuk menghitung kedekatan dan disimpan secara lokal di perangkat.',
-                style: TextStyle(fontSize: 13, color: AppColors.textMuted),
-              ),
-              const SizedBox(height: 16),
-              ListTile(
-                leading: const Icon(
-                  Icons.location_city,
-                  color: AppColors.primaryTeal,
-                ),
-                title: const Text('Acuan: Klojen, Kota Malang'),
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  final res = await controller.selectManualLocation(
-                    LocationReferenceModel.manualKlojen,
-                  );
-                  if (!mounted || res.success) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(res.message ?? 'Gagal menyimpan lokasi.'),
-                    ),
-                  );
-                },
-              ),
-              ListTile(
-                leading: const Icon(
-                  Icons.terrain,
-                  color: AppColors.primaryTeal,
-                ),
-                title: const Text('Acuan: Batu, Kota Batu'),
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  final res = await controller.selectManualLocation(
-                    LocationReferenceModel.manualBatu,
-                  );
-                  if (!mounted || res.success) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(res.message ?? 'Gagal menyimpan lokasi.'),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    await LocationPickerSheet.show(context);
   }
 
   Future<void> _openDetailPage(DestinationModel item) async {

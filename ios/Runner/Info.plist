@@ -7,7 +7,9 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Uts Aplikasi Rekomendasi Destinasi Wisata Kuliner Lokal</string>
+	<string>LokaNusantara</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>LokaNusantara menggunakan lokasi perangkat hanya saat Anda memilih fitur lokasi untuk menghitung jarak destinasi wisata terdekat dan menyimpannya secara lokal.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

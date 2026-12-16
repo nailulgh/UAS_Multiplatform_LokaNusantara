@@ -4,6 +4,7 @@ import '../models/destination_model.dart';
 import '../models/itinerary_note_model.dart';
 import '../models/location_reference_model.dart';
 import '../services/catalog_service.dart';
+import '../services/location_service.dart';
 import '../services/persistence_service.dart';
 
 class ActionResult {
@@ -19,11 +20,14 @@ class ActionResult {
 class AppController extends ChangeNotifier {
   final CatalogService _catalogService;
   final PersistenceService _persistenceService;
+  final LocationService _locationService;
 
   bool _isDisposed = false;
   bool _isInitialized = false;
   bool _isLoadingCatalog = true;
   bool _isResetting = false;
+  bool _isLocationBusy = false;
+  int _locationGeneration = 0;
   String? _catalogError;
 
   List<DestinationModel> _catalog = <DestinationModel>[];
@@ -34,6 +38,7 @@ class AppController extends ChangeNotifier {
       LocationReferenceModel.defaultKlojen;
   bool _isLocationCorrupt = false;
   String? _locationError;
+  LocationFetchResult? _lastLocationResult;
 
   Map<String, ItineraryNoteModel> _notes = <String, ItineraryNoteModel>{};
   bool _isNotesCorrupt = false;
@@ -46,12 +51,15 @@ class AppController extends ChangeNotifier {
   AppController({
     CatalogService? catalogService,
     PersistenceService? persistenceService,
+    LocationService? locationService,
   }) : _catalogService = catalogService ?? CatalogService(),
-       _persistenceService = persistenceService ?? PersistenceService();
+       _persistenceService = persistenceService ?? PersistenceService(),
+       _locationService = locationService ?? LocationService();
 
   bool get isInitialized => _isInitialized;
   bool get isLoadingCatalog => _isLoadingCatalog;
   bool get isResetting => _isResetting;
+  bool get isLocationBusy => _isLocationBusy;
   String? get catalogError => _catalogError;
 
   List<DestinationModel> get destinations =>
@@ -64,6 +72,7 @@ class AppController extends ChangeNotifier {
   LocationReferenceModel get locationReference => _locationReference;
   bool get isLocationCorrupt => _isLocationCorrupt;
   String? get locationError => _locationError;
+  LocationFetchResult? get lastLocationResult => _lastLocationResult;
 
   Map<String, ItineraryNoteModel> get notes =>
       Map<String, ItineraryNoteModel>.unmodifiable(_notes);
@@ -301,12 +310,16 @@ class AppController extends ChangeNotifier {
   Future<ActionResult> selectManualLocation(
     LocationReferenceModel manualRef,
   ) async {
+    final int gen = ++_locationGeneration;
     try {
       await _persistenceService.saveLocationReference(manualRef);
-      if (_isDisposed) return const ActionResult.fail('Controller ditutup.');
+      if (_isDisposed || gen != _locationGeneration) {
+        return const ActionResult.fail('Operasi lokasi digantikan.');
+      }
       _locationReference = manualRef;
       _isLocationCorrupt = false;
       _locationError = null;
+      _lastLocationResult = null;
       _safeNotify();
       return const ActionResult.ok();
     } catch (e) {
@@ -317,12 +330,16 @@ class AppController extends ChangeNotifier {
   }
 
   Future<ActionResult> clearSavedLocation() async {
+    final int gen = ++_locationGeneration;
     try {
       await _persistenceService.clearLocationReference();
-      if (_isDisposed) return const ActionResult.fail('Controller ditutup.');
+      if (_isDisposed || gen != _locationGeneration) {
+        return const ActionResult.fail('Operasi lokasi digantikan.');
+      }
       _locationReference = LocationReferenceModel.defaultKlojen;
       _isLocationCorrupt = false;
       _locationError = null;
+      _lastLocationResult = null;
       _safeNotify();
       return const ActionResult.ok(
         'Lokasi tersimpan dihapus. Kembali ke acuan Klojen.',
@@ -333,6 +350,86 @@ class AppController extends ChangeNotifier {
       );
     }
   }
+
+  /// Mengambil lokasi perangkat satu kali atas permintaan pengguna.
+  /// Tidak dipanggil saat startup; dilindungi busy gate & token generasi.
+  Future<LocationFetchResult> requestDeviceLocation() async {
+    if (_isLocationBusy) {
+      return const LocationFetchResult(
+        status: LocationFetchStatus.unavailableOrError,
+        message: 'Mengambil lokasi perangkat…',
+      );
+    }
+
+    _isLocationBusy = true;
+    final int requestGen = ++_locationGeneration;
+    _safeNotify();
+
+    try {
+      final LocationFetchResult fetchRes = await _locationService
+          .requestCurrentLocation();
+      if (_isDisposed) {
+        return const LocationFetchResult(
+          status: LocationFetchStatus.unavailableOrError,
+          message: 'Controller ditutup.',
+        );
+      }
+
+      // Bila pengguna sudah memilih manual/clear/reset selama GPS berjalan,
+      // abaikan hasil GPS lama agar tidak menimpa pilihan terbaru.
+      if (requestGen != _locationGeneration) {
+        return const LocationFetchResult(
+          status: LocationFetchStatus.unavailableOrError,
+          message: 'Pembaruan lokasi dibatalkan karena acuan telah diubah.',
+        );
+      }
+
+      if (!fetchRes.isSuccess) {
+        _lastLocationResult = fetchRes;
+        return fetchRes;
+      }
+
+      final LocationReferenceModel newRef = fetchRes.reference!;
+      try {
+        await _persistenceService.saveLocationReference(newRef);
+      } catch (_) {
+        const LocationFetchResult saveFail = LocationFetchResult(
+          status: LocationFetchStatus.saveFailed,
+          message: 'Perubahan belum tersimpan. Coba lagi.',
+        );
+        if (!_isDisposed && requestGen == _locationGeneration) {
+          _lastLocationResult = saveFail;
+        }
+        return saveFail;
+      }
+
+      if (_isDisposed || requestGen != _locationGeneration) {
+        return const LocationFetchResult(
+          status: LocationFetchStatus.unavailableOrError,
+          message: 'Pembaruan lokasi digantikan oleh pilihan acuan terbaru.',
+        );
+      }
+
+      _locationReference = newRef;
+      _isLocationCorrupt = false;
+      _locationError = null;
+      _lastLocationResult = fetchRes;
+      return fetchRes;
+    } finally {
+      _isLocationBusy = false;
+      _safeNotify();
+    }
+  }
+
+  void clearLocationFeedback() {
+    _lastLocationResult = null;
+    _safeNotify();
+  }
+
+  Future<bool> openAppSettings() => _locationService.openAppSettings();
+
+  Future<bool> openLocationSettings() =>
+      _locationService.openLocationSettings();
 
   Future<StorageDiagnostics?> loadDiagnostics() async {
     try {
@@ -346,6 +443,7 @@ class AppController extends ChangeNotifier {
 
   Future<ResetResult> resetAllData() async {
     _isResetting = true;
+    _locationGeneration++;
     _safeNotify();
 
     try {

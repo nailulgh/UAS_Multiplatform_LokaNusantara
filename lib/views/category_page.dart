@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controllers/app_controller.dart';
 import '../models/destination_model.dart';
 import '../theme/app_colors.dart';
+import '../widgets/location_reference_header.dart';
 import 'detail_page.dart';
 
 class CategoryPage extends StatefulWidget {
@@ -149,7 +150,9 @@ class _CategoryPageState extends State<CategoryPage> {
               children: [
                 const SizedBox(height: 12),
                 _buildSearchInput(),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
+                const LocationReferenceHeader(),
+                const SizedBox(height: 10),
                 _buildCategoryChips(controller),
                 const SizedBox(height: 12),
                 _buildSortAndCounterBar(displayed.length),
