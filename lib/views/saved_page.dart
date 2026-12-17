@@ -22,6 +22,30 @@ class SavedPage extends StatefulWidget {
 
 class _SavedPageState extends State<SavedPage> {
   String _selectedFilter = 'Semua';
+  String _activeSegment = 'Favorit';
+
+  Future<void> _toggleFavoriteFromNotes(
+    AppController controller,
+    DestinationModel item,
+  ) async {
+    final ActionResult result = await controller.toggleFavorite(item.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result.success
+              ? (controller.isFavorite(item.id)
+                    ? '${item.name} ditambahkan ke favorit.'
+                    : '${item.name} dihapus dari favorit.')
+              : (result.message ?? 'Perubahan belum tersimpan. Coba lagi.'),
+        ),
+        backgroundColor: result.success ? null : AppColors.dangerRed,
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
 
   Future<void> _handleRemoveBookmark(
     AppController controller,
@@ -82,6 +106,9 @@ class _SavedPageState extends State<SavedPage> {
     final List<DestinationModel> savedItems = controller.destinations
         .where((item) => item.isFavorite)
         .toList();
+    final List<DestinationModel> notedItems = controller.destinations
+        .where((item) => controller.noteFor(item.id) != null)
+        .toList();
     final List<DestinationModel> filtered = _filteredList(savedItems);
 
     final int alamCount = savedItems
@@ -123,7 +150,7 @@ class _SavedPageState extends State<SavedPage> {
               ),
             ),
             Text(
-              '${savedItems.length} Tempat Tersimpan',
+              '${savedItems.length} Favorit • ${notedItems.length} Catatan',
               style: const TextStyle(
                 color: AppColors.textMuted,
                 fontSize: 11.5,
@@ -142,37 +169,364 @@ class _SavedPageState extends State<SavedPage> {
           ? const Center(
               child: CircularProgressIndicator(color: AppColors.primaryTeal),
             )
-          : savedItems.isEmpty
-          ? _buildEmptyState()
           : Column(
               children: [
                 const SizedBox(height: 12),
-                _buildFilterChips(savedItems.length, alamCount, kulinerCount),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: filtered.isEmpty
-                      ? _buildEmptyFilterState()
-                      : RefreshIndicator(
-                          color: AppColors.primaryTeal,
-                          onRefresh: controller.refreshAll,
-                          child: ListView.builder(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 8,
+                _buildSegmentSwitcher(savedItems.length, notedItems.length),
+                const SizedBox(height: 10),
+                if (_activeSegment == 'Favorit')
+                  Expanded(
+                    child: savedItems.isEmpty
+                        ? _buildEmptyState()
+                        : Column(
+                            children: [
+                              _buildFilterChips(
+                                savedItems.length,
+                                alamCount,
+                                kulinerCount,
+                              ),
+                              const SizedBox(height: 8),
+                              Expanded(
+                                child: filtered.isEmpty
+                                    ? _buildEmptyFilterState()
+                                    : RefreshIndicator(
+                                        color: AppColors.primaryTeal,
+                                        onRefresh: controller.refreshAll,
+                                        child: ListView.builder(
+                                          physics:
+                                              const AlwaysScrollableScrollPhysics(),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                            vertical: 8,
+                                          ),
+                                          itemCount: filtered.length,
+                                          itemBuilder: (context, index) {
+                                            return _buildSavedCard(
+                                              controller,
+                                              filtered[index],
+                                            );
+                                          },
+                                        ),
+                                      ),
+                              ),
+                            ],
+                          ),
+                  )
+                else
+                  Expanded(
+                    child: notedItems.isEmpty
+                        ? _buildEmptyNotesState()
+                        : RefreshIndicator(
+                            color: AppColors.primaryTeal,
+                            onRefresh: controller.refreshAll,
+                            child: ListView.builder(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 8,
+                              ),
+                              itemCount: notedItems.length,
+                              itemBuilder: (context, index) {
+                                return _buildNotedCard(
+                                  controller,
+                                  notedItems[index],
+                                );
+                              },
                             ),
-                            itemCount: filtered.length,
-                            itemBuilder: (context, index) {
-                              return _buildSavedCard(
-                                controller,
-                                filtered[index],
-                              );
-                            },
+                          ),
+                  ),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildSegmentSwitcher(int favCount, int noteCount) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceWhite,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.borderSubtle),
+        ),
+        child: Row(
+          children: [
+            _buildSegmentButton(
+              label: 'Favorit ($favCount)',
+              selected: _activeSegment == 'Favorit',
+              onTap: () {
+                setState(() {
+                  _activeSegment = 'Favorit';
+                });
+              },
+            ),
+            _buildSegmentButton(
+              label: 'Catatan ($noteCount)',
+              selected: _activeSegment == 'Catatan',
+              onTap: () {
+                setState(() {
+                  _activeSegment = 'Catatan';
+                });
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSegmentButton({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 40),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primaryTeal : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: selected ? Colors.white : AppColors.textPrimary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyNotesState() {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 32.0, vertical: 16),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: AppColors.amberBg,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.edit_note_rounded,
+                size: 58,
+                color: AppColors.amberDark,
+              ),
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'Belum Ada Catatan Perjalanan',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Buka detail destinasi wisata atau kuliner untuk menulis rencana tanggal dan catatan perjalanan lokal.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                color: AppColors.textMuted,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton.icon(
+              onPressed: () {
+                if (widget.onExploreTap != null) {
+                  widget.onExploreTap!();
+                } else {
+                  Navigator.pushNamed(context, CategoryPage.routeName);
+                }
+              },
+              icon: const Icon(Icons.explore_outlined, color: Colors.white),
+              label: const Text(
+                'Jelajahi Destinasi',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryTeal,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                elevation: 0,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNotedCard(AppController controller, DestinationModel item) {
+    final ItineraryNoteModel note = controller.noteFor(item.id)!;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: AppColors.borderSubtle),
+        ),
+        color: AppColors.surfaceWhite,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            Navigator.pushNamed(context, DetailPage.routeName, arguments: item);
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: DestinationImage(
+                        imageUrl: item.imageUrl,
+                        width: 72,
+                        height: 72,
+                        showFallbackLabel: false,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  item.category.toUpperCase(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.primaryTeal,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: item.isFavorite
+                                    ? 'Hapus dari favorit'
+                                    : 'Simpan ke favorit',
+                                constraints: const BoxConstraints(
+                                  minWidth: 40,
+                                  minHeight: 40,
+                                ),
+                                padding: EdgeInsets.zero,
+                                onPressed: () =>
+                                    _toggleFavoriteFromNotes(controller, item),
+                                icon: Icon(
+                                  item.isFavorite
+                                      ? Icons.favorite
+                                      : Icons.favorite_border,
+                                  color: item.isFavorite
+                                      ? AppColors.favoriteRed
+                                      : AppColors.textMuted,
+                                  size: 18,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Text(
+                            item.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${item.district}, ${item.city} • ${controller.formattedDistanceTo(item)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.amberBg,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: AppColors.accentAmber.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.edit_note_rounded,
+                        size: 16,
+                        color: AppColors.amberDark,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '[${note.formatPlannedDateDisplay()}] ${note.noteText}',
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textPrimary,
+                            height: 1.35,
                           ),
                         ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
+          ),
+        ),
+      ),
     );
   }
 

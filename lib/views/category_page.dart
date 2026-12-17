@@ -11,8 +11,14 @@ import 'detail_page.dart';
 class CategoryPage extends StatefulWidget {
   final bool isStandalone;
   final String? initialSort;
+  final int initialSortRequestToken;
 
-  const CategoryPage({super.key, this.isStandalone = true, this.initialSort});
+  const CategoryPage({
+    super.key,
+    this.isStandalone = true,
+    this.initialSort,
+    this.initialSortRequestToken = 0,
+  });
 
   static const String routeName = '/category';
 
@@ -53,8 +59,11 @@ class _CategoryPageState extends State<CategoryPage> {
   @override
   void didUpdateWidget(covariant CategoryPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialSort != null &&
-        widget.initialSort != oldWidget.initialSort &&
+    final bool sortTriggered =
+        widget.initialSortRequestToken != oldWidget.initialSortRequestToken ||
+        widget.initialSort != oldWidget.initialSort;
+    if (sortTriggered &&
+        widget.initialSort != null &&
         _sortOptions.contains(widget.initialSort)) {
       _activeSort = widget.initialSort!;
     }

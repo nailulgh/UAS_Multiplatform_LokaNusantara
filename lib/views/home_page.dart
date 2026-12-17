@@ -4,6 +4,7 @@ import '../controllers/app_controller.dart';
 import '../models/destination_model.dart';
 import '../models/location_reference_model.dart';
 import '../services/catalog_service.dart';
+import '../services/distance_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/destination_image.dart';
 import '../widgets/location_picker_sheet.dart';
@@ -24,6 +25,8 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final TextEditingController _searchController = TextEditingController();
   int _currentNavIndex = 0;
+  String? _exploreInitialSort;
+  int _exploreSortRequestToken = 0;
 
   @override
   void dispose() {
@@ -139,7 +142,11 @@ class _HomePageState extends State<HomePage> {
         index: _currentNavIndex,
         children: [
           SafeArea(child: _buildHomeTabContent(controller)),
-          const CategoryPage(isStandalone: false),
+          CategoryPage(
+            isStandalone: false,
+            initialSort: _exploreInitialSort,
+            initialSortRequestToken: _exploreSortRequestToken,
+          ),
           SavedPage(
             isStandalone: false,
             onExploreTap: () {
@@ -186,6 +193,8 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: 24),
               if (isDefaultLanding) ...[
                 _buildFeaturedSection(controller, filtered),
+                const SizedBox(height: 24),
+                _buildNearbySection(controller),
                 const SizedBox(height: 24),
                 _buildCulinarySection(controller, filtered),
               ] else ...[
@@ -748,6 +757,195 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildNearbySection(AppController controller) {
+    final List<DestinationModel> nearbyItems =
+        List<DestinationModel>.from(controller.destinations)..sort(
+          (a, b) => DistanceService.compareByDistance(
+            a,
+            b,
+            controller.locationReference,
+          ),
+        );
+    final List<DestinationModel> topThree = nearbyItems.take(3).toList();
+    if (topThree.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Terdekat dari acuan Anda',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      controller.locationReference.sourceDisplayLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    minimumSize: const Size(48, 40),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      _exploreInitialSort = 'Terdekat';
+                      _exploreSortRequestToken++;
+                      _currentNavIndex = 1;
+                    });
+                  },
+                  child: const Text(
+                    'Lihat di Eksplor',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primaryTeal,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          ListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: topThree.length,
+            itemBuilder: (context, index) {
+              final DestinationModel item = topThree[index];
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                child: Card(
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: const BorderSide(color: AppColors.borderSubtle),
+                  ),
+                  color: AppColors.surfaceWhite,
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => _openDetailPage(item),
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Row(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: DestinationImage(
+                              imageUrl: item.imageUrl,
+                              width: 68,
+                              height: 68,
+                              showFallbackLabel: false,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  item.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  '${item.category} • ${item.district}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primaryLight,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        controller.formattedDistanceTo(item),
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppColors.primaryDark,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      item.formattedPrice,
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: AppColors.textMuted,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
       ),
     );
   }
