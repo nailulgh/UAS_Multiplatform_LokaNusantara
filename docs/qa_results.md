@@ -1,54 +1,59 @@
 # QA Results — LokaNusantara 2.0
 
-Dokumen ini mencatat hasil pengujian aktual (automated unit/widget tests & real emulator/device verification) sesuai PRD `PRD_LokaNusantara_2.0_v1.0.md` §11.
+Dokumen ini mencatat hasil pengujian aktual (automated unit/widget tests & real emulator verification) pada branch `uas/lokanusantara-2.0` (`2.0.0+2`) sesuai PRD `PRD_LokaNusantara_2.0_v1.0.md` §11.
 
 ## 1. Ringkasan Automated Quality Gate
 
-| Tahap | Perintah | Exit Code | Ringkasan Hasil | Tanggal/Waktu |
+| Tahap | Perintah | Exit Code | Ringkasan Hasil | Tanggal |
 |---|---|---|---|---|
-| Baseline E0 | `flutter analyze` | 0 | 6 info (`deprecated_member_use` `package:flutter/material.dart`) | 2026-12-16 |
-| Baseline E0 | `flutter test` | 0 | 2/2 passed (`test/widget_test.dart`) | 2026-12-16 |
+| Format check | `dart format --output=none --set-exit-if-changed lib test` | 0 | 25 file terformat konsisten (0 perubahan) | 2026-12-17 |
+| Static analysis | `flutter analyze` | 0 | 0 error, 0 warning; 13 info (`deprecated_member_use` pada `package:flutter/material.dart` di Flutter 3.50.3) | 2026-12-17 |
+| Automated tests | `flutter test` | 0 | **41/41 passed** (U01–U14 + P1 FR-11/FR-12 + smoke) | 2026-12-17 |
+| Debug APK build | `flutter build apk --debug` | 0 | `build/app/outputs/flutter-apk/app-debug.apk` (`sha256: 3739ff90129e043bf7b11320a6d59d71dcf69a5f9a78918ecef5b094e40b6951`) | 2026-12-17 |
 
-## 2. Unit & Widget Test Matrix (U01–U14)
+## 2. Unit & Widget Test Matrix (U01–U14 + P1)
 
 | ID | Uji / Cakupan | Status | File & Test Case | Catatan |
 |---|---|---|---|---|
-| U01 | Parse JSON katalog, 16 ID unik, kategori, koordinat valid | NOT RUN | — | Akan diimplementasikan di E1 |
-| U02 | Query case-insensitive nonpopuler, filter + sort, no-match | NOT RUN | — | Akan diimplementasikan di E1 |
-| U03 | Haversine titik sama, beda, simetri, invalid, format ID | NOT RUN | — | Akan diimplementasikan di E3 |
-| U04 | Fixture Klojen/Batu & tie-break ID | NOT RUN | — | Akan diimplementasikan di E3 |
-| U05 | LocationService fake: service off, denied, deniedForever, grant, timeout, exception | NOT RUN | — | Akan diimplementasikan di E2 |
-| U06 | Controller GPS: double tap, dispose, superseded by manual/reset | NOT RUN | — | Akan diimplementasikan di E2 |
-| U07 | Prefs: fresh seed sekali, toggle, `[]` tidak reseed, write failure rollback | NOT RUN | — | Akan diimplementasikan di E1 |
-| U08 | Lokasi legacy -> manual, v2, corrupt, clear, no resurrection | NOT RUN | — | Akan diimplementasikan di E1 |
-| U09 | File notes CRUD 2 ID, isolasi temp directory | NOT RUN | — | Akan diimplementasikan di E1 |
-| U10 | Migrasi `dest-001`/`dest-005`, conflict, unknown, corrupt, atomic fail injection | NOT RUN | — | Akan diimplementasikan di E1 |
-| U11 | Maps search/dir URI, invalid coords, launch fail/exception, clipboard | NOT RUN | — | Akan diimplementasikan di E3 |
-| U12 | Widget location sheet loading/error/cancel/retry | NOT RUN | — | Akan diimplementasikan di E2/E4 |
-| U13 | Widget favorites sinkron lintas tab & detail note error retain draft | NOT RUN | — | Akan diimplementasikan di E4 |
-| U14 | Widget small screen 320dp, text scale 1.3x, empty state, image fallback | NOT RUN | — | Akan diimplementasikan di E4 |
+| U01 | Parse JSON katalog, 16 ID unik, kategori, koordinat valid | PASS | `test/catalog_and_filter_test.dart` (`CatalogService - U01`) | 16 ID kanonik `dest_01`–`dest_16` |
+| U02 | Query case-insensitive nonpopuler, filter + sort, no-match | PASS | `test/catalog_and_filter_test.dart` (`Catalog Search & Filter - U02`) | Semua destinasi non-populer dapat dicari |
+| U03 | Haversine titik sama, beda, simetri, invalid, format ID | PASS | `test/distance_and_maps_test.dart` (`DistanceService - U03 & U04`) | `R=6371 km`, koma desimal ID |
+| U04 | Fixture Klojen/Batu & tie-break ID | PASS | `test/distance_and_maps_test.dart` (`DistanceService - U03 & U04`) | Ranking Klojen & Batu sesuai PRD |
+| U05 | LocationService fake: service off, denied, deniedForever, grant, timeout, exception | PASS | `test/location_service_and_controller_test.dart` (`LocationService - U05`) | Fake adapter deterministik |
+| U06 | Controller GPS: double tap, dispose, superseded by manual/reset | PASS | `test/location_service_and_controller_test.dart` (`AppController GPS State & Race Guard - U06`) | Generation token & busy gate |
+| U07 | Prefs: fresh seed sekali, toggle, `[]` tidak reseed, write failure rollback | PASS | `test/persistence_test.dart` (`PersistenceService SharedPreferences Favorites & Category - U07`) | Mock prefs + fail hook |
+| U08 | Lokasi legacy -> manual, v2, corrupt, clear, no resurrection | PASS | `test/persistence_test.dart` (`PersistenceService Location Reference v2 & Legacy Migration - U08`) | Schema v2 + migrasi legacy |
+| U09 | File notes CRUD 2 ID, isolasi temp directory | PASS | `test/persistence_test.dart` (`PersistenceService Notes File CRUD & Atomic Migration - U09 & U10`) | `Directory.systemTemp` per tes |
+| U10 | Migrasi `dest-001`/`dest-005`, conflict, unknown, corrupt, atomic fail injection | PASS | `test/persistence_test.dart` (`PersistenceService Notes File CRUD & Atomic Migration - U09 & U10`) | Backup migrasi & proteksi corrupt |
+| U11 | Maps search/dir URI, invalid coords, launch fail/exception, clipboard | PASS | `test/distance_and_maps_test.dart` (`MapLauncherService - U11`) | Destination-only HTTPS URI |
+| U12 | Widget location sheet loading/error/cancel/retry | PASS | `test/location_service_and_controller_test.dart` (`LocationPickerSheet Widget - U12`) | Loading, error, retry, cancel |
+| U13 | Widget favorites sinkron lintas tab & detail note error retain draft | PASS | `test/widget_flows_test.dart` (`U13 - Cross-tab Favorites Sync, Explicit Undo & Detail Note Error Draft`) | Undo `BATAL` & retain draft |
+| U14 | Widget small screen 320dp, text scale 1.3x, empty state, image fallback | PASS | `test/widget_flows_test.dart` (`U14 - Small Screen 320dp, Text Scale 1.3x, Empty Filter & Image Fallback`) | Termasuk segmen Catatan P1 |
+| P1 | FR-11 segmen Catatan non-favorit & FR-12 seksi Terdekat Beranda | PASS | `test/widget_flows_test.dart` (`P1 - Saved Notes Segment (FR-11) & Home Nearby Section (FR-12)`) | Maks 3 item, tanpa auto GPS |
 
 ## 3. Pengujian Perangkat / Emulator (M01–M20)
 
-| ID | FR/AC | Skenario | Precondition & Langkah | Expected | Actual | Status | Device | Evidence | Commit |
-|---|---|---|---|---|---|---|---|---|---|
-| M01 | FR-01/03 | Fresh install, 4 tab, 16 destinasi, no initial prompt | — | — | — | NOT RUN | — | — | — |
-| M02 | FR-06 | Favorit lintas tab/detail, remove & undo | — | — | — | NOT RUN | — | — | — |
-| M03 | FR-07 | CRUD note dest_01 & dest_05 terpisah | — | — | — | NOT RUN | — | — | — |
-| M04 | FR-02/04 | GPS granted, OS geo fix Klojen | — | — | — | NOT RUN | — | — | — |
-| M05 | FR-02/04 | GPS update ke Batu, ranking berubah | — | — | — | NOT RUN | — | — | — |
-| M06 | FR-02 | Permission denied biasa + manual fallback | — | — | — | NOT RUN | — | — | — |
-| M07 | FR-02 | Permanent deny / Settings / re-grant | — | — | — | NOT RUN | — | — | — |
-| M08 | FR-02 | Location service off/on + retry | — | — | — | NOT RUN | — | — | — |
-| M09 | FR-02 | Timeout/error & double-tap busy guard | — | — | — | NOT RUN | — | — | — |
-| M10 | FR-02 | Approximate location accuracy label | — | — | — | NOT RUN | — | — | — |
-| M11 | FR-05 | External Maps search & directions 2 destinasi | — | — | — | NOT RUN | — | — | — |
-| M12 | FR-05 | Launch failure & salin koordinat | — | — | — | NOT RUN | — | — | — |
-| M13 | FR-03/06/07 | Force-stop & reopen persistensi | — | — | — | NOT RUN | — | — | — |
-| M14 | FR-08 | Cold start offline (airplane/wifi+data off) | — | — | — | NOT RUN | — | — | — |
-| M15 | FR-08 | Mutasi offline, force-stop, reconnect & refresh | — | — | — | NOT RUN | — | — | — |
-| M16 | FR-03 | Hapus lokasi tersimpan & restart | — | — | — | NOT RUN | — | — | — |
-| M17 | FR-06/07 | Upgrade APK UTS 1.0 -> 2.0 tanpa uninstall/clear | — | — | — | NOT RUN | — | — | — |
-| M18 | FR-09 | Diagnostics, cancel reset, confirm reset, restart | — | — | — | NOT RUN | — | — | — |
-| M19 | FR-08 | Font scale 1.3x, small screen, detail back | — | — | — | NOT RUN | — | — | — |
-| M20 | FR-10 | Fresh install final build & smoke | — | — | — | NOT RUN | — | — | — |
+Perangkat uji aktual: `emulator-5554` (`sdk_gphone64_x86_64`, Android `17` / API `37`).
+
+| ID | FR/AC | Skenario | Precondition & Langkah | Expected | Actual | Status | Device | Evidence |
+|---|---|---|---|---|---|---|---|---|
+| M01 | FR-01/03 | Fresh install, 4 tab, 16 destinasi, no initial prompt | Uninstall lalu install `app-debug.apk`, launch, cek `dumpsys package` & 4 tab | Tidak ada prompt GPS awal, 4 tab aktif, 16 item di Eksplor, acuan Klojen | `ACCESS_FINE_LOCATION`/`COARSE` `granted=false`, `Semua (16)`, `-7.9826, 112.6308` | PASS | emulator-5554 (API 37) | `docs/evidence/M01_fresh_home.png`, `M01_eksplor.png`, `M01_disimpan.png`, `M01_akun.png` |
+| M02 | FR-06 | Favorit lintas tab/detail, remove & undo | Buka Disimpan (9 item), tap hapus favorit, tap `BATAL` | Item terhapus (8), lalu kembali ke 9 setelah `BATAL` | `9 Tempat Tersimpan` -> `8` + snackbar `BATAL` -> kembali `9` | PASS | emulator-5554 (API 37) | `docs/evidence/M02_saved_undo.png` |
+| M03 | FR-07 | CRUD note `dest_01` & `dest_05` terpisah | Buat catatan dummy di `dest_05` dan `dest_01`, hapus `dest_01` dengan konfirmasi | Keduanya tersimpan terpisah; hapus `dest_01` tidak memengaruhi `dest_05` | File JSON memuat `dest_05` & `dest_01`; pasca hapus `dest_01`, `dest_05` tetap utuh | PASS | emulator-5554 (API 37) | `docs/evidence/M03_notes_detail.png` |
+| M04 | FR-02/04 | GPS granted, OS geo fix Klojen | Tap `Ubah lokasi` -> `Gunakan lokasi perangkat`, izinkan, `geo fix 112.6308 -7.9826`, sort `Terdekat` | Dialog izin muncul, fix `-7.9826, 112.6308` aktif dengan akurasi & timestamp | `Lokasi perangkat diperbarui (-7.9826, 112.6308)`, `Akurasi ±5 m`, top: Kopi Lonceng `357 m`, Rawon Nguling `414 m` | PASS | emulator-5554 (API 37) | `docs/evidence/M04_gps_permission.png`, `M04_gps_klojen.png` |
+| M05 | FR-02/04 | GPS update ke Batu, ranking berubah | `geo fix 112.5273 -7.8712`, refresh GPS via UI | Koordinat berubah & ranking `Terdekat` berpindah ke Batu | `Lokasi perangkat diperbarui (-7.8712, 112.5273)`, top: Pos Ketan Batu `5 m`, Museum Angkut `1,2 km` | PASS | emulator-5554 (API 37) | `docs/evidence/M05_gps_batu.png` |
+| M06 | FR-02 | Permission denied biasa + manual fallback | `pm revoke` fine & coarse, tap GPS -> `Don't allow` | Pesan jujur & acuan manual tetap dapat dipilih | State error tampil bersama daftar `Pilih titik acuan manual` | PASS | emulator-5554 (API 37) | `docs/evidence/M06_denied_fallback.png` |
+| M07 | FR-02 | Permanent deny / Settings / re-grant | Tolak izin hingga `USER_FIXED`, tap `Buka pengaturan`, grant lalu `Coba lagi` | CTA pengaturan membuka Android Settings & retry berhasil setelah grant | `com.android.settings/.spa.SpaActivity` terbuka; setelah `pm grant` & `Coba lagi` fix `±5 m` berhasil | PASS | emulator-5554 (API 37) | `docs/evidence/M07_denied_forever.png` |
+| M08 | FR-02 | Location service off/on + retry | `cmd location set-location-enabled false`, tap GPS, lalu `true` & retry | State layanan lokasi mati tampil, lalu pulih saat retry | `Layanan lokasi perangkat belum aktif.` tampil; setelah diaktifkan kembali fix `-7.8712, 112.5273` berhasil | PASS | emulator-5554 (API 37) | `docs/evidence/M08_service_off.png` |
+| M09 | FR-02 | Timeout/error & double-tap busy guard | Tap cepat ganda `Gunakan lokasi perangkat` di emulator + uji timeout 15s deterministik di U05/U06 | Busy guard mencegah race; timeout 15s memulihkan state tanpa menggantung | Emulator: tap ganda selesai bersih tanpa crash (`-7.8712, 112.5273`). Timeout/error deterministik diuji via fake adapter di U05/U06 (`test/location_service_and_controller_test.dart`) | PASS (Emulator busy + Unit timeout) | emulator-5554 (API 37) & Flutter Test | — |
+| M10 | FR-02 | Approximate location accuracy label | `pm revoke`, pilih `Approximate` pada dialog izin OS Android 17 | Akurasi perkiraan OS tampil transparan | `ACCESS_COARSE_LOCATION: granted=true`, `FINE: granted=false`, UI menampilkan `Akurasi ±2000 m` | PASS | emulator-5554 (API 37) | `docs/evidence/M10_approximate_location.png` |
+| M11 | FR-05 | External Maps search & directions | Di Detail `dest_01`, tap `Buka di Google Maps` dan `Petunjuk Arah` | Aplikasi Maps/browser eksternal terbuka pada koordinat destinasi | Keduanya meluncurkan `com.google.android.apps.maps/com.google.android.maps.MapsActivity` | PASS | emulator-5554 (API 37) | `docs/evidence/M11_maps_search.png`, `M11_maps_directions.png` |
+| M12 | FR-05 | Launch failure & salin koordinat | Tap `Salin koordinat` di emulator + uji launch fail/exception di U11 | Snackbar salin koordinat tampil; kegagalan launch ditangani jujur | Emulator: snackbar clipboard tampil. Kegagalan `launchUrl=false`/exception diuji deterministik via U11 (`test/distance_and_maps_test.dart`) | PASS (Emulator copy + Unit fail) | emulator-5554 (API 37) & Flutter Test | `docs/evidence/M12_copy_coords.png` |
+| M13 | FR-03/06/07 | Force-stop & reopen persistensi | `am force-stop`, launch ulang tanpa clear data | Favorit, catatan, & lokasi GPS bertahan dengan label `Lokasi perangkat terakhir` | Label `Jarak garis lurus dari Lokasi perangkat terakhir`, `±5 m`, & catatan `dest_05` bertahan | PASS | emulator-5554 (API 37) | `docs/evidence/M13_after_force_stop.png` |
+| M14 | FR-08 | Cold start offline (wifi+data off) | `svc wifi disable`, `svc data disable`, `am force-stop`, launch ulang | Katalog 16 tempat, jarak, catatan tampil; gambar uncached tampilkan fallback | `16 tempat`, jarak terhitung, & placeholder `Foto tidak tersedia` tampil | PASS | emulator-5554 (API 37) | `docs/evidence/M14_offline_catalog.png` |
+| M15 | FR-08 | Mutasi offline, force-stop, reconnect & refresh | Toggle favorit saat offline, `force-stop`, cek prefs bertahan, nyalakan wifi/data, pull-to-refresh | Mutasi offline bertahan; gambar dimuat ulang saat online | Prefs favorit `MATCH` pasca `force-stop`; gambar pulih saat pull-to-refresh | PASS | emulator-5554 (API 37) | `docs/evidence/M15_online_refresh.png` |
+| M16 | FR-03 | Hapus lokasi tersimpan & restart | Tap `Hapus lokasi tersimpan`, `force-stop`, buka ulang | Kembali ke default Klojen, tidak membangkitkan legacy/device, favorit & catatan utuh | `Acuan: Klojen, Kota Malang (-7.9826, 112.6308)`, `pref_location_reference_v2` terhapus, favorit & `dest_05` utuh | PASS | emulator-5554 (API 37) | `docs/evidence/M16_clear_location.png` |
+| M17 | FR-06/07 | Upgrade APK UTS 1.0 -> 2.0 tanpa uninstall/clear | Install UTS `7c014b3c`, set acuan Batu + note legacy `dest-001`/`dest-005`, lalu `adb install -r` APK 2.0 | Favorit utuh, Batu jadi `manualReference`, catatan termigrasi ke `dest_01`/`dest_05` + file backup | `catatan_wisata_lokanusantara.json.migration_backup.json` (628B) dibuat, catatan termigrasi ke `dest_01`/`dest_05`, Batu jadi `manualReference` | PASS | emulator-5554 (API 37) | `docs/evidence/baseline_uts_home.png`, `M17_upgrade_home.png`, `M17_upgrade_diagnostics.png` |
+| M18 | FR-09 | Diagnostics, cancel reset, confirm reset, restart | Cek Akun diagnostics, tap Reset -> Batal, tap Reset -> Konfirmasi, `force-stop`, buka ulang | Batal mempertahankan data; konfirmasi mengosongkan catatan/lokasi & reset favorit default | Batal: catatan 265B utuh; Konfirmasi + restart: JSON `{}`, favorit default 9 item, lokasi terhapus | PASS | emulator-5554 (API 37) | `docs/evidence/M18_diagnostics.png`, `M18_after_reset.png` |
+| M19 | FR-08 | Font scale 1.3x, small screen, detail back | `settings put system font_scale 1.3`, jelajahi 4 tab + Detail -> Back, cek logcat, pulihkan `1.0` | Tidak ada overflow error fatal atau crash | Zero `RenderFlex`/`overflowed` di logcat; `font_scale` dipulihkan ke `1.0` | PASS | emulator-5554 (API 37) | `docs/evidence/M19_font_scale_13.png` |
+| M20 | FR-10 | Fresh install final build & smoke | Uninstall & fresh install `app-debug.apk` final (`2.0.0+2`), launch & cek P1 | `versionName=2.0.0`, `versionCode=2`, tanpa prompt izin awal, fitur P1 tampil | `versionName=2.0.0`, `versionCode=2`, P1 `Terdekat dari acuan Anda` & segmen `Catatan` aktif | PASS | emulator-5554 (API 37) | `docs/evidence/M20_final_smoke.png`, `P1_home_nearby_section.png`, `P1_saved_notes_segment.png` |

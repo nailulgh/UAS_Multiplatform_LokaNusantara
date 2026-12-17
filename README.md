@@ -1,105 +1,104 @@
-# 🌿 LokaNusantara: Aplikasi Rekomendasi Destinasi Wisata & Kuliner Lokal (Malang Raya & Kota Batu)
+# LokaNusantara 2.0 — Wisata & Kuliner Lokal Malang Raya
 
-> **Proyek Ujian Tengah Semester (UTS) - Pemrograman Multiplatform**  
-> **Mata Kuliah:** Pemrograman Multiplatform  
-> **Semester:** Ganjil 2025/2026  
-> **Framework:** Flutter & Dart  
-> **Konsep Utama:** *Asynchronous Programming* (`Future`, `async`/`await`) & *Data Persistence* (*Shared Preferences* dan *Read & Write Files*)  
-> **Sistem Desain:** Emerald Teal (`#0D9488`), Warm Amber (`#F59E0B`), Terracotta (`#C36D4B`)
+Aplikasi mobile berbasis **Flutter** untuk menjelajahi 16 destinasi wisata dan kuliner lokal di Malang Raya (Kota Malang, Kabupaten Malang, dan Kota Batu) dengan **Device Capabilities (Foreground GPS & External Google Maps)**, **Asynchronous Programming**, dan **Dual Local Data Persistence** (`SharedPreferences` + JSON File).
+
+Proyek ini merupakan pengembangan **UAS Pemrograman Multiplatform (v2.0.0+2)** yang melanjutkan baseline UTS commit `7c014b3c78c4fc2db51eeeb3211c1d32bdac9552` pada branch `uas/lokanusantara-2.0`.
 
 ---
 
-## 📌 1. Deskripsi & Tujuan Proyek
+## Fitur Utama
 
-**LokaNusantara** adalah aplikasi mobile multiplatform berbasis Flutter dan Dart yang dirancang untuk memberikan rekomendasi komprehensif mengenai destinasi wisata unggulan (wisata alam, cagar budaya/sejarah, wahana rekreasi keluarga) serta kuliner legendaris otentik di wilayah Malang Raya dan Kota Wisata Batu, Jawa Timur.
+### Fondasi UTS (Dipertahankan & Diperkeras)
+- **Katalog Tunggal 16 Destinasi (`dest_01`–`dest_16`):** Dimuat dari `assets/data/destinations.json` dengan pencarian menyeluruh di Beranda (termasuk item non-populer), filter kategori, dan pengurutan deterministik (`Populer`, `Terdekat`, `Harga`, `Rating ≥ 4,6`).
+- **4 Tab Navigasi Utama:** `Beranda`, `Eksplor`, `Disimpan`, dan `Akun` (tanpa penambahan tab baru).
+- **Favorit & Undo Eksplisit:** Toggle favorit tersinkronisasi lintas tab melalui `AppController` (`ChangeNotifier` + `AppControllerScope`) serta tombol `BATAL` pada Snackbar hapus favorit di `Disimpan`.
+- **Catatan Rencana Kunjungan Lokal:** CRUD catatan perjalanan per destinasi dengan pemilih tanggal, validasi panjang maks 1000 karakter, konfirmasi hapus, dan retensi draft saat terjadi kegagalan tulis.
 
-### Tujuan & Pemenuhan Spesifikasi UTS Pemrograman Multiplatform:
-1. **Asynchronous Programming:** Mengelola pemuatan data katalog JSON, pembacaan/penulisan preferensi pengguna, serta operasi I/O sistem berkas secara asinkron (`Future`, `async`, `await`, `try-catch`) tanpa memblokir *main UI thread*.
-2. **Data Persistence — Teknik 1 (`Shared Preferences`):** Menyimpan secara permanen daftar ID destinasi favorit/disimpan (`pref_favorite_destination_ids`), kategori filter terakhir (`pref_last_selected_category`), dan lokasi aktif pengguna (`pref_user_district`, `pref_user_city`).
-3. **Data Persistence — Teknik 2 (`Read and Write Files`):** Menyimpan, membaca, memperbarui, dan menghapus **Catatan Rencana Kunjungan (*Itinerary Note*)** pengguna secara langsung pada berkas fisik `catatan_wisata_lokanusantara.json` di direktori dokumen aplikasi (`path_provider` & `dart:io` `File`).
-
----
-
-## 📱 2. Tampilan Antarmuka (User Interface)
-
-| 1. Beranda (Home Page) | 2. Eksplor (Category Page) | 3. Detail & Catatan File (Detail Page) |
-| :---: | :---: | :---: |
-| ![Home Screen](assets/figma/home_page.png) | ![Category Screen](assets/figma/eksplor_page.png) | ![Detail Screen](assets/figma/detail_page.png) |
-
----
-
-## 🗂️ 3. Struktur Proyek (Project Structure)
-
-```text
-UTS_Multiplatform_LokaNusantara/
-├── assets/
-│   ├── data/
-│   │   └── destinations.json              # 16 Data konkret destinasi Malang & Batu
-│   └── figma/                             # Aset visualisasi antarmuka & sistem desain
-├── lib/
-│   ├── models/
-│   │   ├── destination_model.dart         # Model Class Destinasi (fromJson, toJson, copyWith)
-│   │   └── itinerary_note_model.dart      # Model Class Catatan Rencana Kunjungan
-│   ├── services/
-│   │   └── persistence_service.dart       # Layanan Asynchronous, SharedPreferences, & File I/O
-│   ├── views/
-│   │   ├── home_page.dart                 # Beranda, Pencarian, Filter & Sinkronisasi State
-│   │   ├── category_page.dart             # Eksplorasi Kategori & Pengurutan Dinamis
-│   │   ├── detail_page.dart               # Detail Destinasi & Editor Catatan File Lokal
-│   │   ├── saved_page.dart                # Daftar Favorit Persisten & Preview Catatan
-│   │   └── profile_page.dart              # Profil Mahasiswa & Diagnostik Data Persistence
-│   └── main.dart                          # Entry point, Tema Global, & Named Routes
-├── test/
-│   └── widget_test.dart                   # Pengujian otomatis widget Flutter
-├── pubspec.yaml                           # Konfigurasi dependensi (shared_preferences, path_provider)
-└── README.md                              # Dokumentasi utama proyek
-```
+### Fitur Baru UAS LokaNusantara 2.0
+- **Foreground Device Location (`LocationService`):** Pengambilan koordinat GPS perangkat secara on-demand (tanpa prompt otomatis saat startup dan tanpa pelacakan latar belakang), lengkap dengan penanganan izin ditolak, ditolak permanen (+ CTA pengaturan aplikasi), layanan lokasi mati, timeout 15 detik, dan indikator akurasi (`±m`) serta status `Lokasi perangkat terakhir` / stale > 30 menit.
+- **Referensi Lokasi v2 & Fallback Manual:** Mendukung titik acuan default (`Klojen, Kota Malang`: `-7.9826, 112.6308`), manual (`Batu, Kota Batu`: `-7.8712, 112.5273`), koordinat GPS perangkat, serta fitur `Hapus lokasi tersimpan` tanpa menyentuh favorit maupun catatan.
+- **Perhitungan Jarak Haversine (`DistanceService`):** Menghitung jarak garis lurus (`R = 6371 km`) dengan format Indonesia (`357 m`, `2,4 km`) dan pengurutan `Terdekat` pada Eksplor serta kartu jarak di Detail.
+- **Peluncuran Google Maps Eksternal (`MapLauncherService`):** Membuka Google Maps / browser eksternal via HTTPS (`maps/search` dan `maps/dir`, destination-only tanpa mengirim koordinat pengguna) serta fitur `Salin koordinat` ke clipboard.
+- **Segmen Catatan di Disimpan (P1 / FR-11):** Switcher internal `Favorit` | `Catatan` untuk mengakses seluruh destinasi yang memiliki catatan perjalanan, termasuk yang tidak difavoritkan.
+- **Seksi Terdekat di Beranda (P1 / FR-12):** Menampilkan maksimal 3 destinasi terdekat dari titik acuan aktif pada landing default Beranda dengan tautan `Lihat di Eksplor` (langsung mengaktifkan urutan `Terdekat`).
+- **Diagnostik & Reset Terkonfirmasi:** Tab `Akun` menampilkan status `SharedPreferences`, path/ukuran/jumlah catatan file JSON, status backup migrasi, informasi versi `2.0.0`, serta reset data lokal terarah dengan konfirmasi.
 
 ---
 
-## 📑 4. Rincian Fitur & Implementasi Teknis
+## Dependensi Aktual (`pubspec.lock`)
 
-1. **`PersistenceService` (`lib/services/persistence_service.dart`)**
-   * Mengenkapsulasi seluruh operasi asinkron (`Future`, `async`/`await`).
-   * Mengelola penyimpanan *key-value* menggunakan paket `shared_preferences`.
-   * Mengelola pembacaan (`file.readAsString()`) dan penulisan (`file.writeAsString()`) berkas JSON lokal `catatan_wisata_lokanusantara.json` melalui `getApplicationDocumentsDirectory()` dari paket `path_provider`.
-2. **`HomePage` (`lib/views/home_page.dart`)**
-   * Memuat katalog destinasi, status favorit, kategori terakhir, lokasi pengguna, dan indikator catatan lokal secara asinkron saat `initState()`.
-   * Menyediakan fitur pencarian *real-time*, filter kategori horizontal, *carousel* destinasi populer, dan daftar kuliner legendaris.
-3. **`CategoryPage` (`lib/views/category_page.dart`)**
-   * Menampilkan filter kategori dengan penghitung jumlah destinasi serta pengurutan dinamis (*Populer*, *Terdekat*, *Harga*, *Rating > 4.6*).
-4. **`DetailPage` (`lib/views/detail_page.dart`)**
-   * Menampilkan foto galeri, informasi tiket, jam buka, fasilitas, koordinat GPS, serta fitur **Catatan Rencana Kunjungan (Read & Write Files)** untuk menambah, mengedit, dan menghapus catatan pada berkas `catatan_wisata_lokanusantara.json`.
-5. **`SavedPage` (`lib/views/saved_page.dart`)**
-   * Menampilkan seluruh destinasi yang disimpan di `SharedPreferences` beserta ringkasan catatan kunjungan dari berkas lokal.
-6. **`ProfilePage` (`lib/views/profile_page.dart`)**
-   * Menampilkan identitas pengembang, statistik penyimpanan, dialog **Diagnostik Data Persistence**, dan fitur **Reset Penyimpanan Lokal**.
+| Paket | Versi (`pubspec.lock`) | Kegunaan |
+|---|---|---|
+| `geolocator` | `14.2.0` | Akses lokasi perangkat foreground & status izin/layanan |
+| `url_launcher` | `6.3.3` | Peluncuran eksternal Google Maps & halaman pengaturan |
+| `shared_preferences` | `2.5.6` | Persistensi favorit, kategori terakhir, & lokasi acuan v2 |
+| `path_provider` | `2.1.6` | Resolusi direktori dokumen aplikasi untuk file JSON |
+| `intl` | `0.19.0` | Pemformatan tanggal/waktu & angka lokal Indonesia |
+| `cupertino_icons` | `1.0.9` | Ikon UI |
+| `flutter_lints` (dev) | `6.0.0` | Aturan lint Dart/Flutter |
+
+## Lingkungan SDK & Target
+
+- **Flutter:** `3.50.3` (stable)
+- **Dart:** `3.14.3` (constraint `sdk: ^3.13.2`)
+- **Android:** `minSdk 24`, `targetSdk 36`, AGP `9.1.1`, Gradle `9.3.1`, Kotlin `2.4.10`
+- **Verifikasi Platform:**
+  - **Android:** Diverifikasi penuh pada `emulator-5554` (`sdk_gphone64_x86_64`, Android 17 / API 37).
+  - **iOS:** Konfigurasi `Info.plist` (`NSLocationWhenInUseUsageDescription`, `CFBundleDisplayName`) telah disiapkan, **belum diuji di perangkat/simulator iOS**.
+  - **Web / Desktop:** **Belum diuji**.
 
 ---
 
-## 🚀 5. Cara Menjalankan Aplikasi
+## Langkah Menjalankan & Menguji
 
 1. **Instalasi dependensi:**
    ```bash
    flutter pub get
    ```
-2. **Analisis statis kode:**
+2. **Format & analisis statis:**
    ```bash
+   dart format --output=none --set-exit-if-changed lib test
    flutter analyze
    ```
-3. **Pengujian otomatis:**
+3. **Jalankan automated tests (41 test cases):**
    ```bash
    flutter test
    ```
-4. **Menjalankan aplikasi:**
+4. **Build APK debug & jalankan di Android emulator/device:**
    ```bash
+   flutter build apk --debug
    flutter run
    ```
 
 ---
 
-## 👨‍💻 Identitas Pengembang
-* **Nama Mahasiswa:** Muhammad Nailul Ghufron Majid
-* **NIM:** 240605110160
-* **Mata Kuliah:** Pemrograman Multiplatform
-* **Institusi:** Jurusan Teknik Informatika, Fakultas Sains dan Teknologi, UIN Maulana Malik Ibrahim Malang
+## Izin Perangkat, Privasi & Caveat Offline
+
+- **Izin Foreground Saja:** `ACCESS_FINE_LOCATION` dan `ACCESS_COARSE_LOCATION` di `android/app/src/main/AndroidManifest.xml` (serta `NSLocationWhenInUseUsageDescription` di `ios/Runner/Info.plist`). Aplikasi **tidak** meminta izin saat startup dan **tidak** melakukan pelacakan latar belakang.
+- **Privasi Eksternal Maps:** Tautan Google Maps hanya menyertakan koordinat destinasi tujuan (`destination=lat,lng` atau `query=lat,lng`), tidak mengirimkan koordinat pengguna ke URL eksternal.
+- **Mode Offline & Fallback:** Katalog JSON lokal, perhitungan jarak dari acuan tersimpan, favorit, dan catatan perjalanan tetap bekerja penuh saat offline. Pengambilan gambar jaringan menampilkan placeholder `Foto tidak tersedia` saat offline (dapat dimuat ulang dengan pull-to-refresh saat online). Pengambilan fix GPS baru saat offline bergantung pada ketersediaan penyedia lokasi OS.
+
+---
+
+## Dua Teknik Data Persistence
+
+1. **`SharedPreferences` (`lib/services/persistence_service.dart`):**
+   - `pref_favorite_destination_ids`: Daftar ID favorit kanonik (array kosong `[]` valid dan tidak di-reseed).
+   - `pref_favorites_initialized`: Penanda seed awal agar tidak menimpa pilihan pengguna.
+   - `pref_last_selected_category`: Kategori terakhir pada Beranda.
+   - `pref_location_reference_v2`: JSON schema v2 untuk acuan lokasi (`defaultReference` / `manualReference` / `device`), termasuk migrasi otomatis dari key legacy UTS `pref_user_*` sebagai `manualReference`.
+2. **Read/Write File JSON (`catatan_wisata_lokanusantara.json`):**
+   - Disimpan pada direktori dokumen aplikasi (`getApplicationDocumentsDirectory`) dengan penulisan atomik (`temp` -> `flush` -> `rename`).
+   - Migrasi idempoten alias ID legacy UTS (`dest-001` -> `dest_01`, `dest-005` -> `dest_05`) dengan pembuatan backup identik byte (`catatan_wisata_lokanusantara.json.migration_backup.json`) serta proteksi terhadap berkas corrupt (tidak menimpa diam-diam).
+
+---
+
+## Ringkasan Pengujian & Evidence
+
+- **Automated Tests:** `41/41 passed` (`dart format` exit 0, `flutter analyze` exit 0 dengan 0 error/0 warning).
+- **Emulator QA (M01–M20):** Seluruh 20 skenario lulus pada `emulator-5554` (Android 17 / API 37), termasuk upgrade in-place dari APK baseline UTS `7c014b3c` -> `2.0.0+2` (M17). Skenario kegagalan deterministik (timeout 15s M09 & launch failure M12) diuji via fake adapter pada unit test (`U05`, `U06`, `U11`).
+- Detail lengkap lihat [`docs/qa_results.md`](docs/qa_results.md) dan daftar screenshot aktual pada [`docs/evidence/README.md`](docs/evidence/README.md).
+
+| Beranda & Nearby (P1) | Eksplor & GPS Klojen (M04) | Disimpan & Catatan (P1) | Diagnostik Akun (M18) |
+|---|---|---|---|
+| ![Beranda](docs/evidence/P1_home_nearby_section.png) | ![Eksplor](docs/evidence/M04_gps_klojen.png) | ![Disimpan](docs/evidence/P1_saved_notes_segment.png) | ![Akun](docs/evidence/M18_diagnostics.png) |
