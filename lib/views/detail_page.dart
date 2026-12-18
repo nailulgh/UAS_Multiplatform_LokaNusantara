@@ -329,6 +329,15 @@ class _DetailPageState extends State<DetailPage> {
               ],
             ),
           ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: MediaQuery.paddingOf(context).top,
+            child: ColoredBox(
+              color: AppColors.surfaceWhite.withValues(alpha: 0.72),
+            ),
+          ),
           _buildFloatingTopBar(controller, item, isFavorite),
           _buildBottomActionBar(controller, item),
         ],

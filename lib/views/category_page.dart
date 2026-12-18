@@ -592,7 +592,7 @@ class _CategoryPageState extends State<CategoryPage> {
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
-                            '${item.district}, ${item.city} • ${controller.formattedDistanceTo(item)}',
+                            '${item.district}, ${item.city}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -601,8 +601,39 @@ class _CategoryPageState extends State<CategoryPage> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        const Text(
+                        const SizedBox(width: 6),
+                        Flexible(
+                          flex: 0,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryLight.withValues(
+                                alpha: 0.75,
+                              ),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              controller.formattedDistanceTo(item),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primaryDark,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Text(
                           'Lihat Detail',
                           style: TextStyle(
                             fontSize: 12,
@@ -610,8 +641,8 @@ class _CategoryPageState extends State<CategoryPage> {
                             color: AppColors.primaryTeal,
                           ),
                         ),
-                        const SizedBox(width: 2),
-                        const Icon(
+                        SizedBox(width: 2),
+                        Icon(
                           Icons.arrow_forward_ios,
                           size: 10,
                           color: AppColors.primaryTeal,

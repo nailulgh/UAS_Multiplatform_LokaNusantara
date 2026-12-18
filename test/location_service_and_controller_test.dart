@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uts_aplikasi_rekomendasi_destinasi_wisata_kuliner_lokal/controllers/app_controller.dart';
+import 'package:uts_aplikasi_rekomendasi_destinasi_wisata_kuliner_lokal/models/itinerary_note_model.dart';
 import 'package:uts_aplikasi_rekomendasi_destinasi_wisata_kuliner_lokal/models/location_reference_model.dart';
 import 'package:uts_aplikasi_rekomendasi_destinasi_wisata_kuliner_lokal/services/location_service.dart';
 import 'package:uts_aplikasi_rekomendasi_destinasi_wisata_kuliner_lokal/services/persistence_service.dart';
@@ -256,6 +257,83 @@ void main() {
         expect(controller.locationReference.district, 'Batu');
       },
     );
+
+    test('refreshAll preserves current-session device label and notesCount counts canonical notes only', () async {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final PersistenceService persistence = PersistenceService(
+        prefsProvider: () async => prefs,
+        directoryProvider: () async => tempDir,
+      );
+      final _FakeLocationPlatformAdapter adapter =
+          _FakeLocationPlatformAdapter();
+
+      final AppController controller = AppController(
+        persistenceService: persistence,
+        locationService: LocationService(adapter: adapter),
+      );
+      await controller.initialize();
+
+      final LocationFetchResult gpsRes = await controller
+          .requestDeviceLocation();
+      expect(gpsRes.isSuccess, isTrue);
+      expect(controller.locationReference.isFromCurrentSession, isTrue);
+      expect(
+        controller.locationReference.sourceDisplayLabel,
+        'Lokasi perangkat',
+      );
+
+      await controller.refreshAll();
+      expect(controller.locationReference.isFromCurrentSession, isTrue);
+      expect(
+        controller.locationReference.sourceDisplayLabel,
+        'Lokasi perangkat',
+      );
+
+      await controller.saveNote(
+        const ItineraryNoteModel(
+          destinationId: 'dest_01',
+          destinationName: 'Taman Nasional Bromo Tengger Semeru',
+          plannedDate: '2026-12-20',
+          noteText: 'Catatan kanonik',
+          updatedAt: '2026-12-17T10:00:00Z',
+        ),
+      );
+      await controller.saveNote(
+        const ItineraryNoteModel(
+          destinationId: 'unmapped_999',
+          destinationName: 'Unmapped',
+          plannedDate: 'Belum ditentukan',
+          noteText: 'Catatan non-katalog',
+          updatedAt: '2026-12-17T10:00:00Z',
+        ),
+      );
+      final StorageDiagnostics? diag = await controller.loadDiagnostics();
+      expect(controller.notesCount, 1);
+      expect(diag?.notesCount, 1);
+      expect(controller.unmappedNoteIds, contains('unmapped_999'));
+    });
+
+    test('resetAllData guards concurrent calls', () async {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final AppController controller = AppController(
+        persistenceService: PersistenceService(
+          prefsProvider: () async => prefs,
+          directoryProvider: () async => tempDir,
+        ),
+        locationService: LocationService(
+          adapter: _FakeLocationPlatformAdapter(),
+        ),
+      );
+      await controller.initialize();
+
+      final Future<ResetResult> firstReset = controller.resetAllData();
+      final ResetResult concurrentReset = await controller.resetAllData();
+      expect(concurrentReset.isFullSuccess, isFalse);
+      expect(concurrentReset.preferencesError, isNotNull);
+
+      final ResetResult firstRes = await firstReset;
+      expect(firstRes.isFullSuccess, isTrue);
+    });
   });
 
   group('U12 - LocationPickerSheet Widget States', () {

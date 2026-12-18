@@ -96,11 +96,10 @@ class LocationReferenceHeader extends StatelessWidget {
               child: TextButton(
                 onPressed: () => LocationPickerSheet.show(context),
                 style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  minimumSize: const Size(48, 36),
+                  minimumSize: const Size(48, 44),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
-                    vertical: 4,
+                    vertical: 6,
                   ),
                 ),
                 child: Text(

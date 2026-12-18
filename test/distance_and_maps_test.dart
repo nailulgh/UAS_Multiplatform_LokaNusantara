@@ -58,6 +58,7 @@ void main() {
     test('formats meter (<1km), comma km (>=1km), and unavailable', () {
       expect(DistanceService.formatDistance(357.2), '357 m');
       expect(DistanceService.formatDistance(999.4), '999 m');
+      expect(DistanceService.formatDistance(999.6), '1,0 km');
       expect(DistanceService.formatDistance(1000.0), '1,0 km');
       expect(DistanceService.formatDistance(2440.0), '2,4 km');
       expect(DistanceService.formatDistance(null), 'Jarak tidak tersedia');

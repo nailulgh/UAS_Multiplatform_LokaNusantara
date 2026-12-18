@@ -81,7 +81,9 @@ class AppController extends ChangeNotifier {
 
   Map<String, ItineraryNoteModel> get notes =>
       Map<String, ItineraryNoteModel>.unmodifiable(_notes);
-  int get notesCount => _notes.length;
+  int get notesCount => _catalog.isEmpty
+      ? _notes.length
+      : _notes.keys.where((id) => canonicalIds.contains(id)).length;
   bool get isNotesCorrupt => _isNotesCorrupt;
   String? get notesError => _notesError;
   List<String> get conflictAliasIds => _conflictAliasIds;
@@ -173,18 +175,34 @@ class AppController extends ChangeNotifier {
       _homeCategory = savedCategory;
     } catch (_) {}
 
+    final int locGenBefore = _locationGeneration;
+    final LocationReferenceModel previousRef = _locationReference;
     try {
       final LocationLoadResult locRes = await _persistenceService
           .loadLocationReference();
       if (_isDisposed) return;
-      _locationReference = locRes.reference;
-      _isLocationCorrupt = locRes.isCorrupt;
-      _locationError = locRes.errorMessage;
+      if (locGenBefore == _locationGeneration) {
+        final bool keepCurrentSession =
+            !locRes.isCorrupt &&
+            previousRef.isDevice &&
+            previousRef.isFromCurrentSession &&
+            locRes.reference.isDevice &&
+            locRes.reference.latitude == previousRef.latitude &&
+            locRes.reference.longitude == previousRef.longitude &&
+            locRes.reference.capturedAt == previousRef.capturedAt;
+        _locationReference = keepCurrentSession
+            ? locRes.reference.copyWith(isFromCurrentSession: true)
+            : locRes.reference;
+        _isLocationCorrupt = locRes.isCorrupt;
+        _locationError = locRes.errorMessage;
+      }
     } catch (_) {
       if (_isDisposed) return;
-      _locationReference = LocationReferenceModel.defaultKlojen;
-      _isLocationCorrupt = true;
-      _locationError = 'Gagal membaca preferensi lokasi tersimpan.';
+      if (locGenBefore == _locationGeneration) {
+        _locationReference = LocationReferenceModel.defaultKlojen;
+        _isLocationCorrupt = true;
+        _locationError = 'Gagal membaca preferensi lokasi tersimpan.';
+      }
     }
 
     await reloadNotes();
@@ -453,14 +471,27 @@ class AppController extends ChangeNotifier {
   }
 
   Future<ResetResult> resetAllData() async {
+    if (_isResetting) {
+      return const ResetResult(
+        preferencesResetOk: false,
+        notesResetOk: false,
+        preferencesError: 'Proses reset sedang berlangsung.',
+        notesError: 'Proses reset sedang berlangsung.',
+      );
+    }
+
     _isResetting = true;
     _locationGeneration++;
     _safeNotify();
 
     try {
       // Muat ulang katalog bersih untuk memastikan default favorit asli dari JSON
-      final List<DestinationModel> freshCatalog = await _catalogService
-          .loadCatalog(forceReload: true);
+      List<DestinationModel> freshCatalog = _catalog;
+      try {
+        freshCatalog = await _catalogService.loadCatalog(forceReload: true);
+      } catch (_) {
+        // Fallback ke katalog in-memory bila reload aset gagal
+      }
       final List<String> defaults = freshCatalog
           .where((e) => e.isFavorite)
           .map((e) => e.id)

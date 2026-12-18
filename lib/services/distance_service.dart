@@ -66,7 +66,7 @@ abstract final class DistanceService {
     if (meters == null || !meters.isFinite || meters < 0) {
       return 'Jarak tidak tersedia';
     }
-    if (meters < 1000.0) {
+    if (meters < 999.5) {
       return '${meters.round()} m';
     }
     final double km = meters / 1000.0;
